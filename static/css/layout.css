@@ -647,7 +647,56 @@ th {
   margin-right: 5px;
 }
 
+/* Creator Credits Footer */
+.creators-footer {
+  padding: 6px 0 12px;
+  display: flex;
+  flex-direction: column;
+  gap: 14px;
+}
+
+.creators-head {
+  display: flex;
+  align-items: baseline;
+  justify-content: space-between;
+  gap: 12px;
+  flex-wrap: wrap;
+}
+
+.creators-head p {
+  margin: 0;
+}
+
+.creators-grid {
+  display: grid;
+  grid-template-columns: repeat(4, minmax(0, 1fr));
+  gap: 12px;
+}
+
+.creator-chip {
+  padding: 14px 16px;
+  border-radius: 18px;
+  display: flex;
+  flex-direction: column;
+  gap: 3px;
+}
+
+.creator-name {
+  font-family: var(--font-display);
+  font-size: 0.92rem;
+  font-weight: 700;
+  letter-spacing: -0.01em;
+  color: var(--text-primary);
+}
+
+.creator-role {
+  font-size: 0.78rem;
+  color: var(--accent-bright);
+  font-weight: 500;
+}
+
 @media (max-width: 1040px) {
+  .creators-grid { grid-template-columns: repeat(2, minmax(0, 1fr)); }
   .hero-split { grid-template-columns: 1fr; }
   .scores-grid { grid-template-columns: repeat(2, minmax(0, 1fr)); }
   .charts-editorial { grid-template-columns: 1fr; }
