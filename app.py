@@ -30,6 +30,8 @@ def db():
         db_path = os.environ.get("VERDANTIQ_DB", DB)
         g.db = sqlite3.connect(db_path, timeout=10.0)
         g.db.row_factory = sqlite3.Row
+        g.db.execute("PRAGMA journal_mode=WAL")
+        g.db.execute("PRAGMA busy_timeout=5000")
         if db_path not in _INITIALIZED_DBS:
             g.db.executescript(SCHEMA)
             cols = {r["name"] for r in g.db.execute("PRAGMA table_info(SustainabilityScores)")}
@@ -74,6 +76,12 @@ def db():
 def close(_):
     d = g.pop("db", None)
     if d: d.close()
+
+@app.after_request
+def no_cache_api(resp):
+    if request.path.startswith("/api/"):
+        resp.headers["Cache-Control"] = "no-store, no-cache, must-revalidate, max-age=0"
+    return resp
 
 def current_user():
     uid = session.get("user_id") or 1

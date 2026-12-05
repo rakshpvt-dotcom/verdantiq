@@ -17,6 +17,7 @@ const state = {
   wfMap: null,
   wfMarkers: [],
   selectedFacility: null,
+  supervisorUnlocked: false,
 };
 
 const MODULE_PILL = {
@@ -336,6 +337,7 @@ async function refreshAll(runAnalyse = false) {
 
 async function loadSupervisorData() {
   const data = await api("/api/supervisor/data");
+  state.supervisorUnlocked = true;
   $("#supervisorLoginCard").classList.add("hidden");
   $("#supervisorDashboard").classList.remove("hidden");
   $("#supTotalUsers").textContent = data.totals.users;
@@ -632,6 +634,7 @@ function wireEvents() {
 
   $("#btnSupervisorLogout").addEventListener("click", async () => {
     await api("/api/supervisor/logout", { method: "POST" });
+    state.supervisorUnlocked = false;
     $("#supervisorDashboard").classList.add("hidden");
     $("#supervisorLoginCard").classList.remove("hidden");
     showToast("Supervisor panel locked.");
@@ -643,8 +646,17 @@ function wireEvents() {
       return;
     }
     switchTab("supervisor");
+    if (state.supervisorUnlocked) {
+      loadSupervisorData().catch(() => {});
+    }
     window.scrollTo({ top: 0, behavior: "smooth" });
   });
+
+  setInterval(() => {
+    if (state.supervisorUnlocked && $("#tab-supervisor")?.classList.contains("active")) {
+      loadSupervisorData().catch(() => {});
+    }
+  }, 8000);
 
   $("#btnAnalyse").addEventListener("click", async () => {
     try {
