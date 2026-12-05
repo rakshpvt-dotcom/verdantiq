@@ -33,6 +33,7 @@ function setDefaultDates() {
 }
 
 function switchTab(name) {
+  document.documentElement.dataset.activeTab = name;
   $$(".tab").forEach((t) => t.classList.toggle("active", t.dataset.tab === name));
   $$(".tab-panel").forEach((p) => p.classList.toggle("active", p.id === `tab-${name}`));
 }

@@ -46,13 +46,14 @@
   --shadow-inner: inset 0 1px 1px rgba(236, 253, 245, 0.22);
 
   /* Editorial Hairlines, Inputs, Pills, Charts */
-  --hairline: rgba(236, 253, 245, 0.10);
-  --input-border: rgba(236, 253, 245, 0.14);
-  --pill-bg: rgba(240, 253, 244, 0.06);
-  --pill-border: rgba(236, 253, 245, 0.14);
-  --nav-track-bg: rgba(6, 11, 9, 0.56);
-  --tab-active-bg: linear-gradient(160deg, rgba(236, 253, 245, 0.15), rgba(52, 211, 153, 0.14));
-  --tab-active-border: rgba(236, 253, 245, 0.24);
+  --hairline: rgba(236, 253, 245, 0.12);
+  --input-border: rgba(236, 253, 245, 0.16);
+  --pill-bg: rgba(240, 253, 244, 0.08);
+  --pill-border: rgba(52, 211, 153, 0.24);
+  --nav-track-bg: rgba(6, 11, 9, 0.60);
+  --tab-active-bg: linear-gradient(135deg, rgba(16, 185, 129, 0.30), rgba(20, 184, 166, 0.22));
+  --tab-active-border: rgba(52, 211, 153, 0.45);
+  --hero-gradient: linear-gradient(135deg, #ffffff 0%, #a7f3d0 55%, #fde68a 100%);
   --ring-track: rgba(236, 253, 245, 0.10);
   --chart-axis: rgba(236, 253, 245, 0.16);
   --chart-line-neutral: #E2E8F0;
@@ -121,9 +122,10 @@ html[data-theme="light"] {
   --input-border: rgba(15, 31, 24, 0.12);
   --pill-bg: rgba(255, 255, 255, 0.65);
   --pill-border: rgba(15, 31, 24, 0.10);
-  --nav-track-bg: rgba(15, 31, 24, 0.05);
-  --tab-active-bg: linear-gradient(160deg, rgba(255, 255, 255, 0.96), rgba(209, 250, 229, 0.65));
-  --tab-active-border: rgba(5, 150, 105, 0.22);
+  --nav-track-bg: rgba(15, 31, 24, 0.06);
+  --tab-active-bg: linear-gradient(135deg, rgba(16, 185, 129, 0.20), rgba(255, 255, 255, 0.94));
+  --tab-active-border: rgba(5, 150, 105, 0.35);
+  --hero-gradient: linear-gradient(135deg, #064e3b 0%, #059669 60%, #b45309 100%);
   --ring-track: rgba(15, 31, 24, 0.08);
   --chart-axis: rgba(15, 31, 24, 0.14);
   --chart-line-neutral: #1E293B;
@@ -138,4 +140,40 @@ html[data-theme="light"] {
   --warn-text: #B45309;
   --sheen-color: rgba(255, 255, 255, 0.85);
   --sheen-accent: rgba(254, 243, 199, 0.45);
+}
+
+/* Per-Page Dynamic Backgrounds & Gradient Scrims */
+html[data-active-tab="food"] {
+  --bg-photo: url("/static/images/module-foodprint.jpg");
+  --bg-scrim: linear-gradient(135deg, rgba(6, 14, 10, 0.64) 0%, rgba(16, 48, 32, 0.44) 50%, rgba(46, 28, 8, 0.62) 100%);
+  --orb-1: #10B981;
+  --orb-3: #D97706;
+}
+html[data-theme="light"][data-active-tab="food"] {
+  --bg-scrim: linear-gradient(135deg, rgba(247, 250, 248, 0.66) 0%, rgba(220, 252, 231, 0.48) 50%, rgba(254, 243, 199, 0.56) 100%);
+}
+
+html[data-active-tab="ewaste"] {
+  --bg-photo: url("/static/images/module-ecycle.jpg");
+  --bg-scrim: linear-gradient(135deg, rgba(5, 13, 16, 0.66) 0%, rgba(13, 60, 62, 0.46) 50%, rgba(6, 20, 34, 0.68) 100%);
+  --orb-1: #14B8A6;
+  --orb-2: #0284C7;
+}
+html[data-theme="light"][data-active-tab="ewaste"] {
+  --bg-scrim: linear-gradient(135deg, rgba(244, 249, 250, 0.68) 0%, rgba(204, 251, 241, 0.50) 50%, rgba(224, 242, 254, 0.58) 100%);
+}
+
+html[data-active-tab="wastefinder"] {
+  --bg-photo: url("/static/images/module-wastefinder.jpg");
+  --bg-scrim: linear-gradient(135deg, rgba(6, 13, 10, 0.62) 0%, rgba(6, 78, 59, 0.44) 50%, rgba(30, 41, 22, 0.64) 100%);
+  --orb-1: #059669;
+  --orb-3: #F59E0B;
+}
+html[data-theme="light"][data-active-tab="wastefinder"] {
+  --bg-scrim: linear-gradient(135deg, rgba(246, 249, 247, 0.64) 0%, rgba(209, 250, 229, 0.46) 50%, rgba(254, 249, 195, 0.52) 100%);
+}
+
+html[data-active-tab="supervisor"] {
+  --bg-photo: url("/static/images/bg-sustainability-dark.jpg");
+  --bg-scrim: linear-gradient(135deg, rgba(8, 12, 20, 0.72) 0%, rgba(15, 36, 48, 0.56) 50%, rgba(6, 18, 14, 0.74) 100%);
 }
