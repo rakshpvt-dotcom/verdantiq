@@ -1,0 +1,137 @@
+:root {
+  /* Editorial Typography */
+  --font-display: "Plus Jakarta Sans", "Outfit", -apple-system, BlinkMacSystemFont, "Segoe UI", sans-serif;
+  --font-body: "Inter", -apple-system, BlinkMacSystemFont, "Segoe UI", system-ui, sans-serif;
+  --font-mono: "JetBrains Mono", ui-monospace, SFMono-Regular, Menlo, Monaco, Consolas, monospace;
+
+  /* Smooth dual-theme transition curve */
+  --theme-ease: 0.4s cubic-bezier(0.22, 1, 0.36, 1);
+
+  /* DARK MODE (Default - Forest Obsidian) */
+  --bg-deep: #060B09;
+  --bg-mid: #08100D;
+  --bg-elevated: #0D1713;
+
+  --text-primary: #F8FAFC;
+  --text-secondary: #A8A29E;
+  --text-muted: #78716C;
+
+  --accent: #10B981;
+  --accent-bright: #34D399;
+  --accent-soft: rgba(52, 211, 153, 0.14);
+  --accent-text: #6EE7B7;
+
+  /* Atmospheric Orbs & Grain */
+  --orb-1: #065F46;
+  --orb-2: #115E59;
+  --orb-3: #78350F;
+  --orb-opacity: 0.28;
+  --grain-opacity: 0.02;
+
+  /* Liquid Glass Surface */
+  --glass-bg: rgba(240, 253, 244, 0.04);
+  --glass-bg-nav: rgba(240, 253, 244, 0.05);
+  --glass-bg-input: rgba(6, 11, 9, 0.62);
+  --glass-bg-subtle: rgba(240, 253, 244, 0.03);
+  --glass-blur: 24px;
+  --glass-sat: 180%;
+
+  /* Specular Edge Highlights & Elevation */
+  --specular-top: rgba(236, 253, 245, 0.28);
+  --specular-mid: rgba(236, 253, 245, 0.11);
+  --specular-bottom: rgba(236, 253, 245, 0.05);
+  --shadow-outer: 0 24px 48px -12px rgba(0, 0, 0, 0.65);
+  --shadow-inner: inset 0 1px 1px rgba(236, 253, 245, 0.22);
+
+  /* Editorial Hairlines, Inputs, Pills, Charts */
+  --hairline: rgba(236, 253, 245, 0.10);
+  --input-border: rgba(236, 253, 245, 0.14);
+  --pill-bg: rgba(240, 253, 244, 0.06);
+  --pill-border: rgba(236, 253, 245, 0.14);
+  --nav-track-bg: rgba(6, 11, 9, 0.56);
+  --tab-active-bg: linear-gradient(160deg, rgba(236, 253, 245, 0.15), rgba(52, 211, 153, 0.14));
+  --tab-active-border: rgba(236, 253, 245, 0.24);
+  --ring-track: rgba(236, 253, 245, 0.10);
+  --chart-axis: rgba(236, 253, 245, 0.16);
+  --chart-line-neutral: #E2E8F0;
+  --chart-line-forecast: #CBD5E1;
+  --chart-accent: #34D399;
+  --select-bg: #0B120F;
+  --toast-bg: rgba(10, 16, 13, 0.92);
+  --toast-text: #F8FAFC;
+  --alert-bg: linear-gradient(135deg, rgba(234, 179, 8, 0.14), rgba(120, 53, 15, 0.18));
+  --alert-text: #FEF08A;
+  --alert-border: rgba(234, 179, 8, 0.32);
+  --warn-text: #FDE047;
+  --sheen-color: rgba(236, 253, 245, 0.11);
+  --sheen-accent: rgba(52, 211, 153, 0.05);
+
+  --silver: #E2E8F0;
+  --amber: #EAB308;
+  --danger: #EF4444;
+
+  --radius-xl: 24px;
+  --radius-lg: 24px;
+  --radius-md: 14px;
+  --radius-pill: 9999px;
+}
+
+/* LIGHT MODE (Frosted Daylight) */
+html[data-theme="light"] {
+  --bg-deep: #F6F7F4;
+  --bg-mid: #EFF2EC;
+  --bg-elevated: #FFFFFF;
+
+  --text-primary: #0F1F18;
+  --text-secondary: #475569;
+  --text-muted: #64748B;
+
+  --accent: #059669;
+  --accent-bright: #059669;
+  --accent-soft: rgba(5, 150, 105, 0.12);
+  --accent-text: #047857;
+
+  /* Sunlit sage & warm sand diffused washes at 45% opacity + 1.5% paper grain */
+  --orb-1: #D1FAE5;
+  --orb-2: #FEF3C7;
+  --orb-3: #A7F3D0;
+  --orb-opacity: 0.45;
+  --grain-opacity: 0.015;
+
+  /* Frosted Daylight Glass Surface */
+  --glass-bg: rgba(255, 255, 255, 0.65);
+  --glass-bg-nav: rgba(255, 255, 255, 0.72);
+  --glass-bg-input: rgba(255, 255, 255, 0.78);
+  --glass-bg-subtle: rgba(255, 255, 255, 0.52);
+  --glass-blur: 24px;
+  --glass-sat: 160%;
+
+  /* Pure-white top/left specular border fading to soft sage-gray bottom/right */
+  --specular-top: rgba(255, 255, 255, 0.90);
+  --specular-mid: rgba(255, 255, 255, 0.55);
+  --specular-bottom: rgba(15, 23, 42, 0.08);
+  --shadow-outer: 0 20px 40px -15px rgba(6, 78, 59, 0.08);
+  --shadow-inner: inset 0 1px 1px rgba(255, 255, 255, 0.92);
+
+  --hairline: rgba(15, 31, 24, 0.09);
+  --input-border: rgba(15, 31, 24, 0.12);
+  --pill-bg: rgba(255, 255, 255, 0.65);
+  --pill-border: rgba(15, 31, 24, 0.10);
+  --nav-track-bg: rgba(15, 31, 24, 0.05);
+  --tab-active-bg: linear-gradient(160deg, rgba(255, 255, 255, 0.96), rgba(209, 250, 229, 0.65));
+  --tab-active-border: rgba(5, 150, 105, 0.22);
+  --ring-track: rgba(15, 31, 24, 0.08);
+  --chart-axis: rgba(15, 31, 24, 0.14);
+  --chart-line-neutral: #1E293B;
+  --chart-line-forecast: #475569;
+  --chart-accent: #059669;
+  --select-bg: #FFFFFF;
+  --toast-bg: rgba(255, 255, 255, 0.94);
+  --toast-text: #0F1F18;
+  --alert-bg: linear-gradient(135deg, rgba(254, 243, 199, 0.85), rgba(255, 255, 255, 0.75));
+  --alert-text: #92400E;
+  --alert-border: rgba(217, 119, 6, 0.28);
+  --warn-text: #B45309;
+  --sheen-color: rgba(255, 255, 255, 0.85);
+  --sheen-accent: rgba(254, 243, 199, 0.45);
+}
