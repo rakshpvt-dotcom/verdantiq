@@ -856,6 +856,46 @@ th {
   margin-bottom: 12px;
 }
 
+.module-card {
+  overflow: hidden;
+}
+
+.module-photo-banner {
+  height: 84px;
+  margin: -22px -22px 14px;
+  background-size: cover;
+  background-position: center;
+  position: relative;
+  border-bottom: 1px solid var(--hairline);
+  transition: transform 0.55s cubic-bezier(0.22, 1, 0.36, 1);
+}
+
+.module-photo-banner::after {
+  content: "";
+  position: absolute;
+  inset: 0;
+  background: linear-gradient(180deg, rgba(6, 11, 9, 0.12) 0%, rgba(6, 11, 9, 0.68) 100%);
+}
+
+html[data-theme="light"] .module-photo-banner::after {
+  background: linear-gradient(180deg, rgba(255, 255, 255, 0.05) 0%, rgba(255, 255, 255, 0.55) 100%);
+}
+
+.module-card:hover .module-photo-banner {
+  transform: scale(1.04);
+}
+
+.glass-btn-primary {
+  background: linear-gradient(135deg, #10b981, #059669);
+  border-color: rgba(52, 211, 153, 0.5);
+  color: #ffffff;
+  box-shadow: 0 8px 22px -6px rgba(16, 185, 129, 0.5);
+}
+
+.glass-btn-primary:hover {
+  box-shadow: 0 10px 26px -4px rgba(16, 185, 129, 0.65);
+}
+
 .auth-mode-tabs .active {
   background: rgba(16, 185, 129, 0.22);
   border-color: rgba(16, 185, 129, 0.5);
