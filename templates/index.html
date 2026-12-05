@@ -80,9 +80,9 @@
             <svg class="icon" viewBox="0 0 24 24"><path d="M21 15v4a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2v-4"/><polyline points="7 10 12 15 17 10"/><line x1="12" y1="15" x2="12" y2="3"/></svg>
             Install App
           </button>
-          <button id="btnUserProfile" class="glass-btn" type="button" title="Switch or set your user profile">
+          <button id="btnUserProfile" class="glass-btn" type="button" title="Sign in or switch Gmail account">
             <svg class="icon" viewBox="0 0 24 24"><path d="M19 21v-2a4 4 0 0 0-4-4H9a4 4 0 0 0-4 4v2"/><circle cx="12" cy="7" r="4"/></svg>
-            <span id="activeUserName">Guest User</span>
+            <span id="activeUserName">Sign in with Gmail</span>
           </button>
           <button id="themeToggle" class="theme-toggle" type="button" aria-label="Toggle Light/Dark Theme" aria-pressed="false" title="Switch Forest Obsidian / Frosted Daylight">
             <span class="theme-toggle-thumb" aria-hidden="true"></span>
@@ -97,34 +97,68 @@
             <svg class="icon" viewBox="0 0 24 24"><polyline points="22 12 18 12 15 21 9 3 6 12 2 12"/></svg>
             Run Analysis
           </button>
-          <button id="btnReset" class="glass-btn glass-btn-danger" type="button">
-            <svg class="icon" viewBox="0 0 24 24"><path d="M3 12a9 9 0 1 0 9-9 9.75 9.75 0 0 0-6.74 2.74L3 8"/><path d="M3 3v5h5"/></svg>
-            Reset
-          </button>
         </div>
       </div>
     </header>
   </div>
 
-  <!-- User Profile Modal -->
+  <!-- User Gmail Auth Modal -->
   <div id="userModal" class="modal-backdrop hidden" role="dialog" aria-modal="true" aria-labelledby="userModalTitle">
     <div class="liquid-glass card modal-card">
       <div class="card-head">
         <div>
-          <h2 id="userModalTitle">User Access &amp; Profile</h2>
-          <p class="muted small">Enter your name and organization to save and view your personal records.</p>
+          <h2 id="userModalTitle">Gmail Account Access</h2>
+          <p class="muted small" id="userModalSubtitle">Sign in with your Gmail to save your records and display your Gmail name.</p>
         </div>
         <button id="btnCloseUserModal" class="glass-btn glass-btn-xs" type="button">Close</button>
       </div>
-      <form id="formUserSession" class="form-stack">
-        <label>Your Name
-          <input type="text" id="userNameInput" name="name" placeholder="e.g. Aarav Sharma" required>
+
+      <div class="auth-mode-tabs" role="tablist">
+        <button type="button" class="glass-btn glass-btn-xs auth-mode-btn active" data-mode="login">Sign In</button>
+        <button type="button" class="glass-btn glass-btn-xs auth-mode-btn" data-mode="register">Create Account</button>
+        <button type="button" class="glass-btn glass-btn-xs auth-mode-btn" data-mode="reset">Reset Password</button>
+      </div>
+
+      <form id="formUserLogin" class="form-stack">
+        <label>Gmail Address
+          <input type="email" name="email" placeholder="you@gmail.com" required>
+        </label>
+        <label>Password
+          <input type="password" name="password" placeholder="Enter your password" required>
+        </label>
+        <button class="glass-btn glass-btn-primary" type="submit">Sign In with Gmail</button>
+      </form>
+
+      <form id="formUserRegister" class="form-stack hidden">
+        <label>Display Name
+          <input type="text" name="name" placeholder="e.g. Aarav Sharma" required>
+        </label>
+        <label>Gmail Address
+          <input type="email" name="email" placeholder="you@gmail.com" required>
         </label>
         <label>Organization / Campus / City
-          <input type="text" id="userOrgInput" name="organization" placeholder="e.g. GreenTech Campus">
+          <input type="text" name="organization" placeholder="e.g. GreenTech Campus">
         </label>
-        <button class="glass-btn glass-btn-primary" type="submit">Continue as User</button>
+        <label>Password (min 6 chars)
+          <input type="password" name="password" minlength="6" placeholder="Create a password" required>
+        </label>
+        <button class="glass-btn glass-btn-primary" type="submit">Create Gmail Account</button>
       </form>
+
+      <form id="formUserReset" class="form-stack hidden">
+        <label>Registered Gmail Address
+          <input type="email" name="email" placeholder="you@gmail.com" required>
+        </label>
+        <label>New Password (min 6 chars)
+          <input type="password" name="new_password" minlength="6" placeholder="Enter new password" required>
+        </label>
+        <button class="glass-btn glass-btn-primary" type="submit">Reset Password</button>
+      </form>
+
+      <div id="userLogoutRow" class="hidden" style="margin-top:12px;padding-top:12px;border-top:1px solid var(--border-subtle);display:flex;justify-content:space-between;align-items:center;">
+        <span class="muted small" id="signedInEmailText"></span>
+        <button id="btnUserLogout" class="glass-btn glass-btn-danger glass-btn-xs" type="button">Sign Out</button>
+      </div>
     </div>
   </div>
 
@@ -616,15 +650,34 @@
             <svg class="icon" viewBox="0 0 24 24"><rect x="3" y="11" width="18" height="11" rx="2"/><path d="M7 11V7a5 5 0 0 1 10 0v4"/></svg>
           </span>
           <div>
-            <h2>Supervisor &amp; Admin Access</h2>
-            <p class="muted small">Enter the supervisor password to inspect all users' sustainability logs, scores, and disposal slot bookings.</p>
+            <h2>Supervisor &amp; Admin Access (Desktop Only)</h2>
+            <p class="muted small">Sign in with your supervisor Gmail and password to inspect all users' logs and bookings.</p>
           </div>
         </div>
-        <form id="formSupervisorLogin" class="form-stack" style="margin-top:14px">
-          <label>Supervisor Password
+        <div class="auth-mode-tabs" style="margin-top:12px">
+          <button type="button" class="glass-btn glass-btn-xs sup-mode-btn active" data-mode="login">Supervisor Sign In</button>
+          <button type="button" class="glass-btn glass-btn-xs sup-mode-btn" data-mode="reset">Reset Password</button>
+        </div>
+        <form id="formSupervisorLogin" class="form-stack" style="margin-top:12px">
+          <label>Supervisor Gmail
+            <input type="email" id="supervisorEmailInput" name="email" placeholder="supervisor@gmail.com" required>
+          </label>
+          <label>Password
             <input type="password" id="supervisorPasswordInput" name="password" placeholder="Enter supervisor password" required>
           </label>
           <button class="glass-btn glass-btn-primary" type="submit">Unlock Supervisor Panel</button>
+        </form>
+        <form id="formSupervisorReset" class="form-stack hidden" style="margin-top:12px">
+          <label>Supervisor Gmail
+            <input type="email" name="email" placeholder="supervisor@gmail.com" required>
+          </label>
+          <label>Current Password or Recovery Key
+            <input type="password" name="credential" placeholder="Current password or recovery key" required>
+          </label>
+          <label>New Password (min 6 chars)
+            <input type="password" name="new_password" minlength="6" placeholder="Enter new password" required>
+          </label>
+          <button class="glass-btn glass-btn-primary" type="submit">Reset Supervisor Password</button>
         </form>
       </div>
 
@@ -740,11 +793,19 @@
       </div>
     </section>
 
-    <div class="supervisor-portal-bar">
-      <button id="btnOpenSupervisor" class="glass-btn glass-btn-xs" type="button">
-        <svg class="icon" viewBox="0 0 24 24"><rect x="3" y="11" width="18" height="11" rx="2"/><path d="M7 11V7a5 5 0 0 1 10 0v4"/></svg>
-        Supervisor Access
-      </button>
+    <div class="bottom-utility-bar">
+      <div class="data-actions-bar">
+        <button id="btnReset" class="glass-btn glass-btn-danger glass-btn-xs" type="button">
+          <svg class="icon" viewBox="0 0 24 24"><path d="M3 12a9 9 0 1 0 9-9 9.75 9.75 0 0 0-6.74 2.74L3 8"/><path d="M3 3v5h5"/></svg>
+          Reset My Data
+        </button>
+      </div>
+      <div class="supervisor-portal-bar">
+        <button id="btnOpenSupervisor" class="glass-btn glass-btn-xs" type="button">
+          <svg class="icon" viewBox="0 0 24 24"><rect x="3" y="11" width="18" height="11" rx="2"/><path d="M7 11V7a5 5 0 0 1 10 0v4"/></svg>
+          Supervisor Access (Desktop)
+        </button>
+      </div>
     </div>
   </main>
 

@@ -274,11 +274,25 @@ function renderTables() {
     : '<tr><td colspan="8" class="muted">No waste disposal slots booked yet.</td></tr>';
 }
 
+function renderActiveUser(user) {
+  const nameEl = $("#activeUserName");
+  const logoutRow = $("#userLogoutRow");
+  const emailText = $("#signedInEmailText");
+  if (user && user.email) {
+    nameEl.textContent = `${user.name} (${user.email})`;
+    if (logoutRow) logoutRow.classList.remove("hidden");
+    if (emailText) emailText.textContent = user.email;
+  } else {
+    nameEl.textContent = user?.name && user.name !== "Guest User" ? user.name : "Sign in with Gmail";
+    if (logoutRow) logoutRow.classList.add("hidden");
+  }
+}
+
 async function refreshAll(runAnalyse = false) {
   if (runAnalyse) {
     const res = await api("/api/analyse", { method: "POST" });
     const data = await api("/api/bootstrap");
-    if (data.user) $("#activeUserName").textContent = data.user.name;
+    renderActiveUser(data.user);
     state.food = data.food;
     state.ewaste = data.ewaste;
     state.waste_finder = data.waste_finder;
@@ -292,7 +306,7 @@ async function refreshAll(runAnalyse = false) {
   }
 
   const data = await api("/api/bootstrap");
-  if (data.user) $("#activeUserName").textContent = data.user.name;
+  renderActiveUser(data.user);
   state.food = data.food;
   state.ewaste = data.ewaste;
   state.waste_finder = data.waste_finder;
@@ -322,7 +336,7 @@ async function loadSupervisorData() {
         .map(
           (u) => `
           <tr>
-            <td><strong>${esc(u.name)}</strong></td>
+            <td><strong>${esc(u.name)}</strong>${u.email ? `<br><span class="muted small">${esc(u.email)}</span>` : ""}</td>
             <td>${esc(u.organization)}</td>
             <td class="mono">${u.counts.food}</td>
             <td class="mono">${u.counts.ewaste}</td>
@@ -471,36 +485,129 @@ function wireEvents() {
     $("#userModal").classList.add("hidden");
   });
 
-  $("#formUserSession").addEventListener("submit", async (e) => {
+  $$(".auth-mode-btn").forEach((btn) =>
+    btn.addEventListener("click", () => {
+      $$(".auth-mode-btn").forEach((b) => b.classList.remove("active"));
+      btn.classList.add("active");
+      const mode = btn.dataset.mode;
+      $("#formUserLogin").classList.toggle("hidden", mode !== "login");
+      $("#formUserRegister").classList.toggle("hidden", mode !== "register");
+      $("#formUserReset").classList.toggle("hidden", mode !== "reset");
+    })
+  );
+
+  $("#formUserLogin").addEventListener("submit", async (e) => {
     e.preventDefault();
     const fd = new FormData(e.target);
     try {
-      const user = await api("/api/users/session", {
+      const user = await api("/api/users/login", {
         method: "POST",
         body: JSON.stringify({
-          name: String(fd.get("name") || "").trim(),
-          organization: String(fd.get("organization") || "").trim(),
+          email: String(fd.get("email") || "").trim(),
+          password: String(fd.get("password") || ""),
         }),
       });
       $("#userModal").classList.add("hidden");
+      e.target.reset();
       await refreshAll(false);
-      showToast(`Signed in as ${user.name} (${user.organization}).`);
+      showToast(`Signed in as ${user.name} (${user.email}).`);
     } catch (err) {
       showToast(err.message, true);
     }
   });
 
+  $("#formUserRegister").addEventListener("submit", async (e) => {
+    e.preventDefault();
+    const fd = new FormData(e.target);
+    try {
+      const user = await api("/api/users/register", {
+        method: "POST",
+        body: JSON.stringify({
+          name: String(fd.get("name") || "").trim(),
+          email: String(fd.get("email") || "").trim(),
+          organization: String(fd.get("organization") || "").trim(),
+          password: String(fd.get("password") || ""),
+        }),
+      });
+      $("#userModal").classList.add("hidden");
+      e.target.reset();
+      await refreshAll(false);
+      showToast(`Account created! Signed in as ${user.name} (${user.email}).`);
+    } catch (err) {
+      showToast(err.message, true);
+    }
+  });
+
+  $("#formUserReset").addEventListener("submit", async (e) => {
+    e.preventDefault();
+    const fd = new FormData(e.target);
+    try {
+      const res = await api("/api/users/reset-password", {
+        method: "POST",
+        body: JSON.stringify({
+          email: String(fd.get("email") || "").trim(),
+          new_password: String(fd.get("new_password") || ""),
+        }),
+      });
+      e.target.reset();
+      showToast(res.message || "Password reset successfully.");
+      document.querySelector('.auth-mode-btn[data-mode="login"]').click();
+    } catch (err) {
+      showToast(err.message, true);
+    }
+  });
+
+  $("#btnUserLogout").addEventListener("click", async () => {
+    await api("/api/users/logout", { method: "POST" });
+    $("#userModal").classList.add("hidden");
+    await refreshAll(false);
+    showToast("Signed out.");
+  });
+
+  $$(".sup-mode-btn").forEach((btn) =>
+    btn.addEventListener("click", () => {
+      $$(".sup-mode-btn").forEach((b) => b.classList.remove("active"));
+      btn.classList.add("active");
+      const mode = btn.dataset.mode;
+      $("#formSupervisorLogin").classList.toggle("hidden", mode !== "login");
+      $("#formSupervisorReset").classList.toggle("hidden", mode !== "reset");
+    })
+  );
+
   $("#formSupervisorLogin").addEventListener("submit", async (e) => {
     e.preventDefault();
+    const email = $("#supervisorEmailInput").value.trim();
     const pw = $("#supervisorPasswordInput").value;
     try {
       await api("/api/supervisor/login", {
         method: "POST",
-        body: JSON.stringify({ password: pw }),
+        body: JSON.stringify({ email, password: pw }),
       });
       $("#supervisorPasswordInput").value = "";
       await loadSupervisorData();
       showToast("Supervisor panel unlocked.");
+    } catch (err) {
+      showToast(err.message, true);
+    }
+  });
+
+  $("#formSupervisorReset").addEventListener("submit", async (e) => {
+    e.preventDefault();
+    const fd = new FormData(e.target);
+    const cred = String(fd.get("credential") || "");
+    try {
+      const res = await api("/api/supervisor/reset-password", {
+        method: "POST",
+        body: JSON.stringify({
+          email: String(fd.get("email") || "").trim(),
+          current_password: cred,
+          recovery_key: cred,
+          new_password: String(fd.get("new_password") || ""),
+        }),
+      });
+      e.target.reset();
+      showToast(res.message || "Supervisor password updated.");
+      document.querySelector('.sup-mode-btn[data-mode="login"]').click();
     } catch (err) {
       showToast(err.message, true);
     }
@@ -518,6 +625,10 @@ function wireEvents() {
   });
 
   $("#btnOpenSupervisor").addEventListener("click", () => {
+    if (window.innerWidth <= 768) {
+      showToast("Supervisor access is available on laptop/desktop only.", true);
+      return;
+    }
     switchTab("supervisor");
     window.scrollTo({ top: 0, behavior: "smooth" });
   });

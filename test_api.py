@@ -49,12 +49,21 @@ def test_flow():
     assert ew_rows[-1]["date"] == "2026-11-02"
     assert c.delete(f"/api/ewaste/{ew_rows[-1]['id']}").status_code == 200
 
-    # User isolation & supervisor password protection
+    # User Gmail auth, password reset & supervisor desktop-only protection
     assert c.get("/api/supervisor/data").status_code == 401
-    assert c.post("/api/supervisor/login", json={"password": "wrong"}).status_code == 401
+    assert c.post("/api/supervisor/login", json={"email": "supervisor@gmail.com", "password": "wrong"}).status_code == 401
+    assert c.post(
+        "/api/supervisor/login",
+        json={"email": "supervisor@gmail.com", "password": "verdantiq-admin"},
+        headers={"User-Agent": "Mozilla/5.0 (Linux; Android 13; Mobile)"},
+    ).status_code == 403
 
-    u1 = c.post("/api/users/session", json={"name": "Alice", "organization": "Campus A"}).get_json()
-    assert u1["name"] == "Alice"
+    assert c.post("/api/users/register", json={"name": "Alice", "email": "alice@yahoo.com", "password": "secret123"}).status_code == 400
+    u1 = c.post("/api/users/register", json={"name": "Alice", "email": "alice@gmail.com", "organization": "Campus A", "password": "secret123"}).get_json()
+    assert u1["name"] == "Alice" and u1["email"] == "alice@gmail.com"
+    assert c.post("/api/users/reset-password", json={"email": "alice@gmail.com", "new_password": "newpass123"}).status_code == 200
+    assert c.post("/api/users/login", json={"email": "alice@gmail.com", "password": "newpass123"}).status_code == 200
+
     assert c.post("/api/food", json={"date": "2026-12-01", "prepared_kg": 100, "consumed_kg": 80, "wasted_kg": 10}).status_code == 201
     assert c.post("/api/ewaste", json={"date": "2026-12-01", "device_type": "Monitor", "quantity": 2, "condition": "Working"}).status_code == 201
     assert c.post("/api/waste-finder/logs", json={
@@ -68,19 +77,25 @@ def test_flow():
         "status": "Booked",
     }).status_code == 201
 
-    u2 = c.post("/api/users/session", json={"name": "Bob", "organization": "Campus B"}).get_json()
+    u2 = c.post("/api/users/register", json={"name": "Bob", "email": "bob@gmail.com", "organization": "Campus B", "password": "bobpass123"}).get_json()
     assert u2["name"] == "Bob"
     assert len(c.get("/api/food").get_json()) == 0
 
-    assert c.post("/api/supervisor/login", json={"password": "verdantiq-admin"}).status_code == 200
+    assert c.post("/api/supervisor/login", json={"email": "supervisor@gmail.com", "password": "verdantiq-admin"}).status_code == 200
+    assert c.post("/api/supervisor/reset-password", json={
+        "email": "supervisor@gmail.com",
+        "current_password": "verdantiq-admin",
+        "new_password": "supnewpass123",
+    }).status_code == 200
+    assert c.post("/api/supervisor/login", json={"email": "supervisor@gmail.com", "password": "supnewpass123"}).status_code == 200
     sup = c.get("/api/supervisor/data").get_json()
     assert sup["totals"]["food"] == 1 and sup["totals"]["waste_finder"] == 1
-    assert any(u["name"] == "Alice" and u["counts"]["food"] == 1 for u in sup["users"])
+    assert any(u["name"] == "Alice" and u["email"] == "alice@gmail.com" and u["counts"]["food"] == 1 for u in sup["users"])
     assert c.post("/api/supervisor/logout").status_code == 200
     assert c.get("/api/supervisor/data").status_code == 401
 
     # Switch back to Alice and run analysis
-    c.post("/api/users/session", json={"name": "Alice", "organization": "Campus A"})
+    c.post("/api/users/login", json={"email": "alice@gmail.com", "password": "newpass123"})
     r = c.post("/api/analyse").get_json()
     assert 0 <= r["scores"]["overall"] <= 100 and r["recommendations"]
     assert c.get("/api/recommendations").get_json()[0]["priority"] >= c.get("/api/recommendations").get_json()[-1]["priority"]

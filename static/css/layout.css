@@ -849,13 +849,33 @@ th {
   margin-top: 12px;
 }
 
-.supervisor-portal-bar {
+.auth-mode-tabs {
   display: flex;
-  justify-content: center;
+  gap: 6px;
+  flex-wrap: wrap;
+  margin-bottom: 12px;
+}
+
+.auth-mode-tabs .active {
+  background: rgba(16, 185, 129, 0.22);
+  border-color: rgba(16, 185, 129, 0.5);
+}
+
+.bottom-utility-bar {
+  display: flex;
+  justify-content: space-between;
+  align-items: center;
+  gap: 12px;
+  flex-wrap: wrap;
   margin-top: 28px;
   padding-top: 16px;
   border-top: 1px solid var(--border-subtle);
-  opacity: 0.78;
+}
+
+.supervisor-portal-bar {
+  display: flex;
+  justify-content: center;
+  opacity: 0.8;
 }
 
 .supervisor-portal-bar:hover {
@@ -869,6 +889,15 @@ th {
 @media (max-width: 768px) {
   .nav-tabs {
     display: none;
+  }
+
+  .supervisor-portal-bar,
+  #tab-supervisor {
+    display: none !important;
+  }
+
+  .bottom-utility-bar {
+    justify-content: center;
   }
 
   .container {

@@ -1,6 +1,6 @@
 import os, json, math, secrets, sqlite3, urllib.request, urllib.parse, urllib.error, datetime as dt
 from flask import Flask, request, jsonify, g, render_template, session, send_from_directory
-from werkzeug.security import check_password_hash
+from werkzeug.security import check_password_hash, generate_password_hash
 import engine
 
 DB = os.environ.get("VERDANTIQ_DB", os.path.join(os.path.dirname(os.path.abspath(__file__)), "verdantiq.db"))
@@ -11,7 +11,8 @@ app.config["SEND_FILE_MAX_AGE_DEFAULT"] = 0
 _DEFAULT_SUPERVISOR_HASH = "scrypt:32768:8:1$pWkR1j1v8eK3lfHB$83559d076ee9fd5e868039880d41b82c008d7b20f0a379ad8b264a0cffb0a67453d81afd68155038e89d5ce61168ff2c9266d07755ad6b76f24c12ebbec0cb50"
 _INITIALIZED_DBS = set()
 SCHEMA = """
-CREATE TABLE IF NOT EXISTS Users(id INTEGER PRIMARY KEY, name TEXT NOT NULL, organization TEXT DEFAULT 'Community', created_at TEXT);
+CREATE TABLE IF NOT EXISTS Users(id INTEGER PRIMARY KEY, name TEXT NOT NULL, email TEXT, organization TEXT DEFAULT 'Community', password_hash TEXT, created_at TEXT);
+CREATE TABLE IF NOT EXISTS SupervisorAuth(id INTEGER PRIMARY KEY, email TEXT UNIQUE NOT NULL, password_hash TEXT NOT NULL);
 CREATE TABLE IF NOT EXISTS FoodRecords(id INTEGER PRIMARY KEY, user_id INTEGER DEFAULT 1, date TEXT NOT NULL, prepared_kg REAL NOT NULL, consumed_kg REAL NOT NULL, wasted_kg REAL NOT NULL, is_sample INTEGER DEFAULT 0);
 CREATE TABLE IF NOT EXISTS EWasteRecords(id INTEGER PRIMARY KEY, user_id INTEGER DEFAULT 1, date TEXT NOT NULL, device_type TEXT NOT NULL, quantity INTEGER NOT NULL, condition TEXT NOT NULL, pathway TEXT NOT NULL, status TEXT DEFAULT 'Pending', image_ref TEXT, is_sample INTEGER DEFAULT 0);
 CREATE TABLE IF NOT EXISTS WasteFinderLogs(id INTEGER PRIMARY KEY, user_id INTEGER DEFAULT 1, date TEXT NOT NULL, item_query TEXT NOT NULL, category TEXT NOT NULL, location_label TEXT NOT NULL, facility_name TEXT NOT NULL, distance_km REAL DEFAULT 0, status TEXT DEFAULT 'Booked', slot_date TEXT, slot_time TEXT, estimated_kg REAL DEFAULT 0, booking_code TEXT, notes TEXT, facility_lat REAL, facility_lon REAL, is_sample INTEGER DEFAULT 0);
@@ -48,8 +49,9 @@ def db():
                 if col_name not in wf_cols:
                     g.db.execute(f"ALTER TABLE WasteFinderLogs ADD COLUMN {col_name} {col_type}")
             user_cols = {r["name"] for r in g.db.execute("PRAGMA table_info(Users)")}
-            if "created_at" not in user_cols:
-                g.db.execute("ALTER TABLE Users ADD COLUMN created_at TEXT")
+            for col_name, col_type in (("created_at", "TEXT"), ("email", "TEXT"), ("password_hash", "TEXT")):
+                if col_name not in user_cols:
+                    g.db.execute(f"ALTER TABLE Users ADD COLUMN {col_name} {col_type}")
             for tbl in ("FoodRecords", "EWasteRecords", "WasteFinderLogs", "AIResults", "Recommendations", "SustainabilityScores"):
                 tcols = {r["name"] for r in g.db.execute(f"PRAGMA table_info({tbl})")}
                 if "user_id" not in tcols:
@@ -58,8 +60,12 @@ def db():
                 g.db.execute(f"DELETE FROM {tbl} WHERE is_sample=1")
             g.db.execute("DELETE FROM Recommendations WHERE module='WATTWISE'")
             if not g.db.execute("SELECT 1 FROM Users WHERE id=1").fetchone():
-                g.db.execute("INSERT INTO Users(id, name, organization, created_at) VALUES(1, 'Guest User', 'Community', ?)",
+                g.db.execute("INSERT INTO Users(id, name, email, organization, created_at) VALUES(1, 'Guest User', NULL, 'Community', ?)",
                              (dt.datetime.now().isoformat(timespec="seconds"),))
+            if not g.db.execute("SELECT 1 FROM SupervisorAuth WHERE id=1").fetchone():
+                sup_email = os.environ.get("SUPERVISOR_EMAIL", "supervisor@gmail.com").strip().lower()
+                sup_hash = os.environ.get("SUPERVISOR_PASSWORD_HASH", "").strip() or _DEFAULT_SUPERVISOR_HASH
+                g.db.execute("INSERT INTO SupervisorAuth(id, email, password_hash) VALUES(1, ?, ?)", (sup_email, sup_hash))
             g.db.commit()
             _INITIALIZED_DBS.add(db_path)
     return g.db
@@ -71,14 +77,20 @@ def close(_):
 
 def current_user():
     uid = session.get("user_id") or 1
-    row = db().execute("SELECT id, name, organization FROM Users WHERE id=?", (uid,)).fetchone()
+    row = db().execute("SELECT id, name, email, organization FROM Users WHERE id=?", (uid,)).fetchone()
     if row:
         return dict(row)
-    row = db().execute("SELECT id, name, organization FROM Users ORDER BY id LIMIT 1").fetchone()
+    row = db().execute("SELECT id, name, email, organization FROM Users ORDER BY id LIMIT 1").fetchone()
     if row:
         session["user_id"] = row["id"]
         return dict(row)
-    return {"id": 1, "name": "Guest User", "organization": "Community"}
+    return {"id": 1, "name": "Guest User", "email": None, "organization": "Community"}
+
+def _validate_gmail(raw_email):
+    email = str(raw_email or "").strip().lower()
+    if "@" not in email or not email.endswith("@gmail.com") or len(email.split("@")[0]) < 1:
+        raise ValueError("Please enter a valid @gmail.com address")
+    return email
 
 def current_user_id():
     return current_user()["id"]
@@ -141,6 +153,54 @@ def health(): return jsonify(app="VERDANTIQ", status="ok", docs="See README.md f
 def get_user_session():
     return jsonify(current_user())
 
+@app.post("/api/users/register")
+def register_user():
+    d = body()
+    email = _validate_gmail(d.get("email"))
+    pw = str(d.get("password") or "")
+    if len(pw) < 6:
+        raise ValueError("Password must be at least 6 characters")
+    name = str(d.get("name") or "").strip() or email.split("@")[0].replace(".", " ").title()
+    org = str(d.get("organization") or "Community").strip() or "Community"
+    if db().execute("SELECT 1 FROM Users WHERE LOWER(email)=LOWER(?)", (email,)).fetchone():
+        raise ValueError("An account with this Gmail already exists. Please sign in.")
+    cur = db().execute(
+        "INSERT INTO Users(name, email, organization, password_hash, created_at) VALUES(?,?,?,?,?)",
+        (name, email, org, generate_password_hash(pw), dt.datetime.now().isoformat(timespec="seconds")),
+    )
+    db().commit()
+    session["user_id"] = cur.lastrowid
+    return jsonify({"id": cur.lastrowid, "name": name, "email": email, "organization": org}), 201
+
+@app.post("/api/users/login")
+def login_user():
+    d = body()
+    email = _validate_gmail(d.get("email"))
+    pw = str(d.get("password") or "")
+    row = db().execute("SELECT id, name, email, organization, password_hash FROM Users WHERE LOWER(email)=LOWER(?)", (email,)).fetchone()
+    if not row or not row["password_hash"] or not check_password_hash(row["password_hash"], pw):
+        return jsonify(error="Invalid Gmail or password"), 401
+    session["user_id"] = row["id"]
+    return jsonify({"id": row["id"], "name": row["name"], "email": row["email"], "organization": row["organization"]})
+
+@app.post("/api/users/reset-password")
+def reset_user_password():
+    d = body()
+    email = _validate_gmail(d.get("email"))
+    new_pw = str(d.get("new_password") or "")
+    if len(new_pw) < 6:
+        raise ValueError("New password must be at least 6 characters")
+    cur = db().execute("UPDATE Users SET password_hash=? WHERE LOWER(email)=LOWER(?)", (generate_password_hash(new_pw), email))
+    db().commit()
+    if cur.rowcount == 0:
+        raise NotFoundError("No user account found with that Gmail")
+    return jsonify(ok=True, message="Password reset successfully. Please sign in.")
+
+@app.post("/api/users/logout")
+def logout_user():
+    session.pop("user_id", None)
+    return jsonify(current_user())
+
 @app.post("/api/users/session")
 def set_user_session():
     d = body()
@@ -149,7 +209,7 @@ def set_user_session():
     if not name:
         raise ValueError("User name is required")
     existing = db().execute(
-        "SELECT id, name, organization FROM Users WHERE LOWER(name)=LOWER(?) AND LOWER(organization)=LOWER(?)",
+        "SELECT id, name, email, organization FROM Users WHERE LOWER(name)=LOWER(?) AND LOWER(organization)=LOWER(?)",
         (name, org),
     ).fetchone()
     if existing:
@@ -161,7 +221,7 @@ def set_user_session():
     )
     db().commit()
     session["user_id"] = cur.lastrowid
-    return jsonify({"id": cur.lastrowid, "name": name, "organization": org}), 201
+    return jsonify({"id": cur.lastrowid, "name": name, "email": None, "organization": org}), 201
 
 @app.get("/api/food")
 def list_food(): return jsonify(rows("FoodRecords"))
@@ -527,39 +587,76 @@ def reset():
         db().execute(f"DELETE FROM {t} WHERE user_id=?", (uid,))
     db().commit(); return jsonify(ok=True)
 
-# --- SUPERVISOR / ADMIN PANEL (Password-Protected Cross-User View) ---
+# --- SUPERVISOR / ADMIN PANEL (Desktop-Only, Gmail + Encrypted Password) ---
+
+def _is_mobile_ua():
+    ua = request.headers.get("User-Agent", "").lower()
+    return any(tok in ua for tok in ("android", "iphone", "ipad", "ipod", "mobile", "opera mini", "iemobile"))
 
 @app.get("/api/supervisor/status")
 def supervisor_status():
-    return jsonify({"authenticated": bool(session.get("is_supervisor"))})
+    if _is_mobile_ua():
+        return jsonify({"authenticated": False, "mobile_blocked": True})
+    return jsonify({"authenticated": bool(session.get("is_supervisor")), "email": session.get("supervisor_email")})
 
 @app.post("/api/supervisor/login")
 def supervisor_login():
-    pw = str(body().get("password") or "")
-    env_hash = os.environ.get("SUPERVISOR_PASSWORD_HASH", "").strip()
+    if _is_mobile_ua():
+        return jsonify(error="Supervisor access is restricted to laptop/desktop browsers only."), 403
+    d = body()
+    email = _validate_gmail(d.get("email"))
+    pw = str(d.get("password") or "")
+    sup = db().execute("SELECT email, password_hash FROM SupervisorAuth WHERE id=1").fetchone()
     env_plain = os.environ.get("SUPERVISOR_PASSWORD", "").strip()
-    if env_hash:
-        ok = bool(pw) and check_password_hash(env_hash, pw)
-    elif env_plain:
-        ok = bool(pw) and secrets.compare_digest(pw, env_plain)
-    else:
-        ok = bool(pw) and check_password_hash(_DEFAULT_SUPERVISOR_HASH, pw)
-    if not ok:
-        return jsonify(error="Invalid supervisor password"), 401
+    email_ok = sup and email == sup["email"].lower()
+    pw_ok = bool(pw) and (
+        (env_plain and secrets.compare_digest(pw, env_plain))
+        or (sup and check_password_hash(sup["password_hash"], pw))
+    )
+    if not (email_ok and pw_ok):
+        return jsonify(error="Invalid supervisor Gmail or password"), 401
     session["is_supervisor"] = True
-    return jsonify({"authenticated": True})
+    session["supervisor_email"] = sup["email"]
+    return jsonify({"authenticated": True, "email": sup["email"]})
+
+@app.post("/api/supervisor/reset-password")
+def supervisor_reset_password():
+    if _is_mobile_ua():
+        return jsonify(error="Supervisor access is restricted to laptop/desktop browsers only."), 403
+    d = body()
+    email = _validate_gmail(d.get("email"))
+    cur_pw = str(d.get("current_password") or "")
+    recovery_key = str(d.get("recovery_key") or "")
+    new_pw = str(d.get("new_password") or "")
+    if len(new_pw) < 6:
+        raise ValueError("New password must be at least 6 characters")
+    sup = db().execute("SELECT email, password_hash FROM SupervisorAuth WHERE id=1").fetchone()
+    if not sup or email != sup["email"].lower():
+        return jsonify(error="Supervisor Gmail does not match"), 401
+    expected_recovery = os.environ.get("SUPERVISOR_RECOVERY_KEY", "verdantiq-reset")
+    auth_ok = (cur_pw and check_password_hash(sup["password_hash"], cur_pw)) or (
+        recovery_key and secrets.compare_digest(recovery_key, expected_recovery)
+    )
+    if not auth_ok:
+        return jsonify(error="Enter your current password or valid recovery key"), 401
+    db().execute("UPDATE SupervisorAuth SET password_hash=? WHERE id=1", (generate_password_hash(new_pw),))
+    db().commit()
+    return jsonify(ok=True, message="Supervisor password updated. Please sign in.")
 
 @app.post("/api/supervisor/logout")
 def supervisor_logout():
     session.pop("is_supervisor", None)
+    session.pop("supervisor_email", None)
     return jsonify({"authenticated": False})
 
 @app.get("/api/supervisor/data")
 def supervisor_data():
+    if _is_mobile_ua():
+        return jsonify(error="Supervisor access is restricted to laptop/desktop browsers only."), 403
     if not session.get("is_supervisor"):
         return jsonify(error="Supervisor authentication required"), 401
     d = db()
-    users = [dict(r) for r in d.execute("SELECT id, name, organization, created_at FROM Users ORDER BY id")]
+    users = [dict(r) for r in d.execute("SELECT id, name, email, organization, created_at FROM Users ORDER BY id")]
     food = [dict(r) for r in d.execute(
         "SELECT f.*, COALESCE(u.name, 'Guest User') AS user_name, COALESCE(u.organization, 'Community') AS organization "
         "FROM FoodRecords f LEFT JOIN Users u ON f.user_id=u.id ORDER BY f.date DESC, f.id DESC"
