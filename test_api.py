@@ -5,6 +5,9 @@ c = app.test_client()
 
 def test_flow():
     assert c.get("/").status_code == 200
+    assert c.get("/manifest.webmanifest").status_code == 200
+    assert c.get("/sw.js").status_code == 200
+    assert c.get("/static/icons/icon-192.png").status_code == 200
     assert c.get("/api/health").get_json()["status"] == "ok"
     assert c.post("/api/food", json={"date": "2026-11-01", "prepared_kg": 100, "consumed_kg": 90, "wasted_kg": 20}).status_code == 400
     assert c.post("/api/food", json={"date": "2026-11-01", "prepared_kg": True, "consumed_kg": 0, "wasted_kg": 0}).status_code == 400

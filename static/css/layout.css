@@ -861,3 +861,48 @@ th {
 .supervisor-portal-bar:hover {
   opacity: 1;
 }
+
+.mobile-bottom-nav {
+  display: none;
+}
+
+@media (max-width: 768px) {
+  .nav-tabs {
+    display: none;
+  }
+
+  .container {
+    padding-bottom: calc(84px + env(safe-area-inset-bottom, 0px));
+  }
+
+  .mobile-bottom-nav {
+    position: fixed;
+    left: 12px;
+    right: 12px;
+    bottom: max(10px, env(safe-area-inset-bottom, 10px));
+    z-index: 50;
+    display: grid;
+    grid-template-columns: repeat(4, 1fr);
+    gap: 4px;
+    padding: 6px;
+    border-radius: 20px;
+    background: var(--glass-bg, rgba(12, 20, 17, 0.82));
+    backdrop-filter: blur(22px) saturate(160%);
+    -webkit-backdrop-filter: blur(22px) saturate(160%);
+    border: 1px solid var(--border-subtle, rgba(255, 255, 255, 0.14));
+    box-shadow: 0 12px 32px rgba(0, 0, 0, 0.4);
+  }
+
+  .mobile-bottom-nav .tab {
+    flex-direction: column;
+    justify-content: center;
+    gap: 3px;
+    padding: 8px 4px;
+    font-size: 0.7rem;
+    border-radius: 14px;
+  }
+
+  .toast {
+    bottom: 86px;
+  }
+}

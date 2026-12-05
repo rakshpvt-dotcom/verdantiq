@@ -5,3 +5,7 @@ __pycache__/
 *.zip
 .env
 .DS_Store
+mobile/node_modules/
+mobile/android/.gradle/
+mobile/android/build/
+mobile/android/app/build/

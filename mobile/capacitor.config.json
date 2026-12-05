@@ -1,0 +1,12 @@
+{
+  "appId": "com.verdantiq.app",
+  "appName": "VERDANTIQ",
+  "webDir": "www",
+  "server": {
+    "url": "https://verdantiq.onrender.com",
+    "cleartext": false
+  },
+  "android": {
+    "allowMixedContent": false
+  }
+}

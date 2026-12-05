@@ -1,5 +1,5 @@
 import os, json, math, secrets, sqlite3, urllib.request, urllib.parse, urllib.error, datetime as dt
-from flask import Flask, request, jsonify, g, render_template, session
+from flask import Flask, request, jsonify, g, render_template, session, send_from_directory
 from werkzeug.security import check_password_hash
 import engine
 
@@ -123,6 +123,16 @@ def not_found(e): return jsonify(error=str(e)), 404
 
 @app.get("/")
 def index(): return render_template("index.html")
+
+@app.get("/sw.js")
+def service_worker():
+    resp = send_from_directory(app.static_folder, "sw.js", mimetype="application/javascript")
+    resp.headers["Service-Worker-Allowed"] = "/"
+    return resp
+
+@app.get("/manifest.webmanifest")
+def web_manifest():
+    return send_from_directory(app.static_folder, "manifest.webmanifest", mimetype="application/manifest+json")
 
 @app.get("/api/health")
 def health(): return jsonify(app="VERDANTIQ", status="ok", docs="See README.md for endpoints")
