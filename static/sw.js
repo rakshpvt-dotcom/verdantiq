@@ -1,4 +1,4 @@
-const CACHE_NAME = "verdantiq-pwa-v3";
+const CACHE_NAME = "verdantiq-pwa-v4";
 const SHELL_ASSETS = [
   "/",
   "/static/css/tokens.css",
@@ -13,6 +13,9 @@ const SHELL_ASSETS = [
   "/static/images/module-foodprint.jpg",
   "/static/images/module-ecycle.jpg",
   "/static/images/module-wastefinder.jpg",
+  "/static/images/hero-foodprint.jpg",
+  "/static/images/hero-ecycle.jpg",
+  "/static/images/hero-wastefinder.jpg",
   "/static/manifest.webmanifest",
   "/static/icons/icon-192.png",
   "/static/icons/icon-512.png"

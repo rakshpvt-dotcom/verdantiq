@@ -92,6 +92,9 @@ function renderAnalysis(res) {
     $("#foodHeadline").textContent = `${F.wasted_kg} kg wasted of ${F.prepared_kg} kg (${F.waste_ratio_pct}%)`;
     const fTotal = (F.forecast_7d_kg || []).reduce((a, b) => a + b, 0);
     $("#foodForecastBadge").textContent = `7d forecast: ${fTotal.toFixed(1)} kg`;
+    $("#foodHeroPrepared").textContent = `${F.prepared_kg} kg`;
+    $("#foodHeroWasted").textContent = `${F.wasted_kg} kg`;
+    $("#foodHeroRatio").textContent = `${F.waste_ratio_pct}%`;
     renderLineForecastChart("#chartFood", F.daily, F.forecast_7d_kg, {
       valueKey: "wasted_kg",
       unit: "kg",
@@ -102,6 +105,9 @@ function renderAnalysis(res) {
   } else {
     $("#foodHeadline").textContent = "No food records yet";
     $("#foodForecastBadge").textContent = "Forecast: —";
+    $("#foodHeroPrepared").textContent = "0 kg";
+    $("#foodHeroWasted").textContent = "0 kg";
+    $("#foodHeroRatio").textContent = "0%";
     renderLineForecastChart("#chartFood", [], [], {});
   }
 
@@ -110,10 +116,16 @@ function renderAnalysis(res) {
     $("#ewasteHeadline").textContent = `${E.recovered} of ${E.total} devices recovered`;
     const pct = E.total ? Math.round((E.recovered / E.total) * 100) : 0;
     $("#ewasteRecoveryBadge").textContent = `Recovered: ${pct}%`;
+    $("#ewHeroReuse").textContent = E.pathways?.Reuse ?? 0;
+    $("#ewHeroRepair").textContent = E.pathways?.Repair ?? 0;
+    $("#ewHeroRecycle").textContent = E.pathways?.Recycle ?? 0;
     renderEwasteChart(E);
   } else {
     $("#ewasteHeadline").textContent = "No e-waste records yet";
     $("#ewasteRecoveryBadge").textContent = "Recovered: —";
+    $("#ewHeroReuse").textContent = "0";
+    $("#ewHeroRepair").textContent = "0";
+    $("#ewHeroRecycle").textContent = "0";
     renderEwasteChart(null);
   }
 
@@ -642,6 +654,59 @@ function wireEvents() {
       showToast(err.message, true);
     }
   });
+
+  function updateFoodLiveBalance() {
+    const p = Number($("#foodPrepInput")?.value || 0);
+    const c = Number($("#foodConsInput")?.value || 0);
+    const w = Number($("#foodWasteInput")?.value || 0);
+    const box = $("#foodLiveBalance");
+    if (!box) return;
+    if (!p) {
+      box.textContent = "Enter prepared, consumed, and wasted kg to preview waste %.";
+      return;
+    }
+    if (c + w > p * 1.001) {
+      box.textContent = `Invalid: consumed + wasted (${(c + w).toFixed(1)} kg) exceeds prepared (${p.toFixed(1)} kg).`;
+      return;
+    }
+    const pct = ((w / p) * 100).toFixed(1);
+    const unserved = Math.max(0, p - c - w).toFixed(1);
+    box.textContent = `Live preview: ${pct}% waste · ${unserved} kg surplus/unaccounted.`;
+  }
+
+  ["#foodPrepInput", "#foodConsInput", "#foodWasteInput"].forEach((sel) => {
+    const el = $(sel);
+    if (el) el.addEventListener("input", updateFoodLiveBalance);
+  });
+
+  $$(".food-preset-btn").forEach((btn) =>
+    btn.addEventListener("click", () => {
+      $("#foodPrepInput").value = btn.dataset.prep;
+      $("#foodConsInput").value = btn.dataset.cons;
+      $("#foodWasteInput").value = btn.dataset.waste;
+      updateFoodLiveBalance();
+    })
+  );
+
+  $$(".pathway-pick-card").forEach((btn) =>
+    btn.addEventListener("click", () => {
+      $$(".pathway-pick-card").forEach((b) => b.classList.remove("active"));
+      btn.classList.add("active");
+      $("#ewasteConditionSelect").value = btn.dataset.condition;
+    })
+  );
+
+  $$(".wf-quick-chip").forEach((btn) =>
+    btn.addEventListener("click", () => {
+      $("#wfQueryInput").value = btn.dataset.query;
+      if ($("#wfLocationInput").value.trim() || state.geo) {
+        $("#formWasteFinder").requestSubmit();
+      } else {
+        $("#wfLocationInput").focus();
+        showToast(`Selected "${btn.dataset.query}". Enter your city or click Use My GPS Location.`);
+      }
+    })
+  );
 
   $("#btnReset").addEventListener("click", async () => {
     if (!window.confirm("Clear all Food, E-Cycle, Waste Finder, Recommendations, and Score records?")) return;

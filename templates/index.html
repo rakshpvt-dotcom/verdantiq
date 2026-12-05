@@ -408,12 +408,19 @@
 
     <!-- FOODPRINT TAB -->
     <section id="tab-food" class="tab-panel">
-      <div class="tab-page-banner" style="background-image:url('/static/images/module-foodprint.jpg')">
-        <div>
-          <span class="pill pill-food">FOODPRINT</span>
-          <p class="muted small" style="margin:6px 0 0">Track daily prepared, consumed, and wasted food to reduce kitchen &amp; campus surplus.</p>
+      <div class="category-hero category-hero-food" style="background-image:url('/static/images/hero-foodprint.jpg')">
+        <div class="category-hero-content">
+          <span class="pill pill-food">FOODPRINT · KITCHEN &amp; SURPLUS</span>
+          <h2 class="category-hero-title">Zero-Waste Culinary Telemetry</h2>
+          <p class="category-hero-sub">Track prepared, consumed, and wasted kg with live balance feedback and 7-day trend forecasting.</p>
+          <div class="category-hero-stats">
+            <div class="hero-stat-chip"><span class="muted small">Prepared</span><strong class="mono" id="foodHeroPrepared">0 kg</strong></div>
+            <div class="hero-stat-chip"><span class="muted small">Wasted</span><strong class="mono" id="foodHeroWasted">0 kg</strong></div>
+            <div class="hero-stat-chip"><span class="muted small">Waste Ratio</span><strong class="mono" id="foodHeroRatio">0%</strong></div>
+          </div>
         </div>
       </div>
+
       <div class="split-grid">
         <article class="liquid-glass tilt-card card">
           <div class="refract-lens" aria-hidden="true"></div>
@@ -422,24 +429,29 @@
               <svg class="icon" viewBox="0 0 24 24"><circle cx="12" cy="12" r="10"/><line x1="12" y1="8" x2="12" y2="16"/><line x1="8" y1="12" x2="16" y2="12"/></svg>
             </span>
             <div>
-              <h2>Log Food Record</h2>
-              <p class="muted small">Daily prepared, consumed, and wasted kg.</p>
+              <h2>Log Food Service</h2>
+              <p class="muted small">Use quick meal presets or enter custom kg.</p>
             </div>
+          </div>
+          <div class="quick-chips" style="margin:10px 0 12px">
+            <button type="button" class="glass-btn glass-btn-xs food-preset-btn" data-prep="120" data-cons="108" data-waste="10">Breakfast (120 kg)</button>
+            <button type="button" class="glass-btn glass-btn-xs food-preset-btn" data-prep="250" data-cons="225" data-waste="20">Lunch Hall (250 kg)</button>
+            <button type="button" class="glass-btn glass-btn-xs food-preset-btn" data-prep="180" data-cons="165" data-waste="12">Dinner (180 kg)</button>
           </div>
           <form id="formFood" class="form-stack">
             <label>Date
               <input type="date" name="date" required>
             </label>
             <label>Prepared (kg)
-              <input type="number" name="prepared_kg" step="0.1" min="0" placeholder="e.g. 220" required>
+              <input type="number" id="foodPrepInput" name="prepared_kg" step="0.1" min="0" placeholder="e.g. 220" required>
             </label>
             <label>Consumed (kg)
-              <input type="number" name="consumed_kg" step="0.1" min="0" placeholder="e.g. 195" required>
+              <input type="number" id="foodConsInput" name="consumed_kg" step="0.1" min="0" placeholder="e.g. 195" required>
             </label>
             <label>Wasted (kg)
-              <input type="number" name="wasted_kg" step="0.1" min="0" placeholder="e.g. 25" required>
+              <input type="number" id="foodWasteInput" name="wasted_kg" step="0.1" min="0" placeholder="e.g. 25" required>
             </label>
-            <p id="foodFormHint" class="muted small">Constraint: consumed + wasted must not exceed prepared.</p>
+            <div id="foodLiveBalance" class="note-box">Enter prepared, consumed, and wasted kg to preview waste %.</div>
             <button class="glass-btn glass-btn-primary" type="submit">Add Food Record</button>
           </form>
         </article>
@@ -470,12 +482,37 @@
 
     <!-- E-CYCLE TAB -->
     <section id="tab-ewaste" class="tab-panel">
-      <div class="tab-page-banner" style="background-image:url('/static/images/module-ecycle.jpg')">
-        <div>
-          <span class="pill pill-ewaste">E-CYCLE</span>
-          <p class="muted small" style="margin:6px 0 0">Route electronics into Reuse, Repair, or Certified Recycling pathways.</p>
+      <div class="category-hero category-hero-ewaste" style="background-image:url('/static/images/hero-ecycle.jpg')">
+        <div class="category-hero-content">
+          <span class="pill pill-ewaste">E-CYCLE · CIRCULAR HARDWARE</span>
+          <h2 class="category-hero-title">Circular Electronics Recovery</h2>
+          <p class="category-hero-sub">Extend hardware lifecycles by routing devices into Reuse, Repair, or Certified Recycling.</p>
+          <div class="category-hero-stats">
+            <div class="hero-stat-chip"><span class="muted small">Reuse</span><strong class="mono" id="ewHeroReuse">0</strong></div>
+            <div class="hero-stat-chip"><span class="muted small">Repair</span><strong class="mono" id="ewHeroRepair">0</strong></div>
+            <div class="hero-stat-chip"><span class="muted small">Recycle</span><strong class="mono" id="ewHeroRecycle">0</strong></div>
+          </div>
         </div>
       </div>
+
+      <div class="pathway-selector-grid">
+        <button type="button" class="liquid-glass pathway-pick-card active" data-condition="Working">
+          <span class="pill pill-ewaste">Reuse Pathway</span>
+          <strong>Working Devices</strong>
+          <span class="muted small">Direct campus or community redeployment</span>
+        </button>
+        <button type="button" class="liquid-glass pathway-pick-card" data-condition="Repairable">
+          <span class="pill pill-ewaste">Repair Pathway</span>
+          <strong>Repairable Hardware</strong>
+          <span class="muted small">Component refurbishment &amp; battery swap</span>
+        </button>
+        <button type="button" class="liquid-glass pathway-pick-card" data-condition="Broken">
+          <span class="pill pill-ewaste">Recycle Pathway</span>
+          <strong>Broken / End-of-Life</strong>
+          <span class="muted small">Certified precious-metal &amp; e-waste recovery</span>
+        </button>
+      </div>
+
       <div class="split-grid">
         <article class="liquid-glass tilt-card card">
           <div class="refract-lens" aria-hidden="true"></div>
@@ -537,10 +574,18 @@
 
     <!-- WASTE FINDER TAB -->
     <section id="tab-wastefinder" class="tab-panel">
-      <div class="tab-page-banner" style="background-image:url('/static/images/module-wastefinder.jpg')">
-        <div>
-          <span class="pill pill-wastefinder">WASTE FINDER</span>
-          <p class="muted small" style="margin:6px 0 0">Classify waste with AI, locate nearby drop-off centers on the map, and book your disposal slot.</p>
+      <div class="category-hero category-hero-finder" style="background-image:url('/static/images/hero-wastefinder.jpg')">
+        <div class="category-hero-content">
+          <span class="pill pill-wastefinder">WASTE FINDER · AI + LIVE MAPS + BOOKING</span>
+          <h2 class="category-hero-title">Locate &amp; Book Certified Disposal</h2>
+          <p class="category-hero-sub">Tap a common waste stream below or describe any item to locate nearby centers and reserve a drop-off slot.</p>
+          <div class="quick-chips">
+            <button type="button" class="glass-btn glass-btn-xs wf-quick-chip" data-query="Broken laptop battery">Laptop Battery</button>
+            <button type="button" class="glass-btn glass-btn-xs wf-quick-chip" data-query="Plastic bottles and packaging">Plastic Bottles</button>
+            <button type="button" class="glass-btn glass-btn-xs wf-quick-chip" data-query="Old computer monitor">Old Monitor</button>
+            <button type="button" class="glass-btn glass-btn-xs wf-quick-chip" data-query="Organic food scraps">Food Compost</button>
+            <button type="button" class="glass-btn glass-btn-xs wf-quick-chip" data-query="Glass jars and bottles">Glass Jars</button>
+          </div>
         </div>
       </div>
       <div class="split-grid">
