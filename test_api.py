@@ -9,22 +9,83 @@ def test_flow():
     assert c.post("/api/food", json={"date": "2026-11-01", "prepared_kg": 100, "consumed_kg": 90, "wasted_kg": 20}).status_code == 400
     assert c.post("/api/food", json={"date": "2026-11-01", "prepared_kg": True, "consumed_kg": 0, "wasted_kg": 0}).status_code == 400
     assert c.post("/api/food", json={"date": "2026-11-01", "prepared_kg": float("nan"), "consumed_kg": 0, "wasted_kg": 0}).status_code == 400
-    assert c.post("/api/energy", json={"date": "bad", "kwh": 5}).status_code == 400
     assert c.patch("/api/ewaste/9999", json={"status": "Recovered"}).status_code == 404
+    assert c.patch("/api/waste-finder/logs/9999", json={"status": "Dropped Off"}).status_code == 404
     assert c.patch("/api/recommendations/9999", json={"status": "Done"}).status_code == 404
     assert c.post("/api/analyse").get_json()["scores"]["overall"] is None   # empty data must not crash
+
+    cls = c.post("/api/waste-finder/classify", json={"query": "broken laptop battery"}).get_json()
+    assert cls["category"] == "E-Waste & Batteries"
+
+    book_res = c.post("/api/waste-finder/logs", json={
+        "item_query": "broken laptop battery",
+        "facility_name": "City Eco Hub",
+        "location_label": "Downtown",
+        "distance_km": 2.5,
+        "slot_date": "2026-12-10",
+        "slot_time": "10:30 - 11:30",
+        "estimated_kg": 1.5,
+        "status": "Booked",
+    })
+    assert book_res.status_code == 201
+    assert book_res.get_json()["booking_code"].startswith("VQ-")
+    wf_rows = c.get("/api/waste-finder/logs").get_json()
+    assert len(wf_rows) == 1 and wf_rows[0]["category"] == "E-Waste & Batteries"
+    assert wf_rows[0]["slot_time"] == "10:30 - 11:30" and wf_rows[0]["estimated_kg"] == 1.5
+    assert c.patch(f"/api/waste-finder/logs/{wf_rows[0]['id']}", json={"status": "Dropped Off"}).status_code == 200
+    assert c.delete(f"/api/waste-finder/logs/{wf_rows[0]['id']}").status_code == 200
+
+    search_res = c.post("/api/waste-finder/search", json={"query": "broken laptop battery", "lat": 12.9716, "lon": 77.5946})
+    assert search_res.status_code == 200
+    search_json = search_res.get_json()
+    assert len(search_json["facilities"]) >= 1
+    assert search_json["center"]["lat"] == 12.9716
+
     assert c.post("/api/ewaste", json={"date": "2026-11-02", "device_type": "Laptop", "quantity": 2, "condition": "Working"}).status_code == 201
     ew_rows = c.get("/api/ewaste").get_json()
     assert ew_rows[-1]["date"] == "2026-11-02"
     assert c.delete(f"/api/ewaste/{ew_rows[-1]['id']}").status_code == 200
-    c.post("/api/sample")
+
+    # User isolation & supervisor password protection
+    assert c.get("/api/supervisor/data").status_code == 401
+    assert c.post("/api/supervisor/login", json={"password": "wrong"}).status_code == 401
+
+    u1 = c.post("/api/users/session", json={"name": "Alice", "organization": "Campus A"}).get_json()
+    assert u1["name"] == "Alice"
+    assert c.post("/api/food", json={"date": "2026-12-01", "prepared_kg": 100, "consumed_kg": 80, "wasted_kg": 10}).status_code == 201
+    assert c.post("/api/ewaste", json={"date": "2026-12-01", "device_type": "Monitor", "quantity": 2, "condition": "Working"}).status_code == 201
+    assert c.post("/api/waste-finder/logs", json={
+        "item_query": "plastic bottles",
+        "facility_name": "Eco Hub",
+        "location_label": "Campus A",
+        "distance_km": 1.2,
+        "slot_date": "2026-12-06",
+        "slot_time": "09:00 - 10:00",
+        "estimated_kg": 3.0,
+        "status": "Booked",
+    }).status_code == 201
+
+    u2 = c.post("/api/users/session", json={"name": "Bob", "organization": "Campus B"}).get_json()
+    assert u2["name"] == "Bob"
+    assert len(c.get("/api/food").get_json()) == 0
+
+    assert c.post("/api/supervisor/login", json={"password": "verdantiq-admin"}).status_code == 200
+    sup = c.get("/api/supervisor/data").get_json()
+    assert sup["totals"]["food"] == 1 and sup["totals"]["waste_finder"] == 1
+    assert any(u["name"] == "Alice" and u["counts"]["food"] == 1 for u in sup["users"])
+    assert c.post("/api/supervisor/logout").status_code == 200
+    assert c.get("/api/supervisor/data").status_code == 401
+
+    # Switch back to Alice and run analysis
+    c.post("/api/users/session", json={"name": "Alice", "organization": "Campus A"})
     r = c.post("/api/analyse").get_json()
-    assert r["sample_info"]["has_sample"] is True
     assert 0 <= r["scores"]["overall"] <= 100 and r["recommendations"]
-    assert r["energy"]["unusual_days"][0]["date"] == "2026-11-17"            # the planted spike
     assert c.get("/api/recommendations").get_json()[0]["priority"] >= c.get("/api/recommendations").get_json()[-1]["priority"]
     assert c.get("/api/summary").get_json()["scores"]["overall"] == r["scores"]["overall"]
     boot = c.get("/api/bootstrap").get_json()
     assert boot["summary"]["scores"]["overall"] == r["scores"]["overall"] and len(boot["food"]) > 0
     print("overall", r["scores"]["overall"], "| top action:", r["recommendations"][0]["title"])
-if __name__ == "__main__": test_flow(); print("ALL OK")
+
+if __name__ == "__main__":
+    test_flow()
+    print("ALL OK")

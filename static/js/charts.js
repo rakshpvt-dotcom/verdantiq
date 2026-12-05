@@ -113,3 +113,44 @@ export function renderEwasteChart(ew) {
     </div>
   `;
 }
+
+export function renderWasteFinderChart(wf) {
+  const box = document.querySelector("#chartWasteFinder");
+  if (!box) return;
+  if (!wf || !wf.total) {
+    box.className = "chart-box empty-chart";
+    box.textContent = "No waste drop-offs logged yet";
+    return;
+  }
+  box.className = "chart-box";
+  const entries = Object.entries(wf.by_category || {});
+  const palette = [
+    "linear-gradient(90deg, #10b981, #34d399)",
+    "linear-gradient(90deg, #0d9488, #2dd4bf)",
+    "linear-gradient(90deg, #d97706, #fbbf24)",
+    "linear-gradient(90deg, #64748b, #94a3b8)",
+  ];
+  box.innerHTML = `
+    <div class="pathway-bars">
+      ${entries
+        .map(([cat, count], idx) => {
+          const pct = wf.total ? Math.round((count / wf.total) * 100) : 0;
+          return `
+            <div>
+              <div class="bar-row-head">
+                <span>${esc(cat)}</span>
+                <span>${count} item(s) (${pct}%)</span>
+              </div>
+              <div class="bar-track">
+                <div class="bar-fill" style="width:${pct}%; background:${palette[idx % palette.length]}"></div>
+              </div>
+            </div>
+          `;
+        })
+        .join("")}
+      <p class="muted small" style="margin:4px 0 0">
+        Completed: <strong>${wf.dropped_off}</strong> / ${wf.total} drop-offs · Avg distance <strong>${wf.avg_distance_km} km</strong>
+      </p>
+    </div>
+  `;
+}

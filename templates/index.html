@@ -8,6 +8,8 @@
   <link rel="preconnect" href="https://fonts.googleapis.com">
   <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
   <link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600&family=JetBrains+Mono:wght@500;600;700&family=Plus+Jakarta+Sans:wght@600;700;800&display=swap" rel="stylesheet">
+  <link rel="stylesheet" href="https://unpkg.com/leaflet@1.9.4/dist/leaflet.css" crossorigin="">
+  <script src="https://unpkg.com/leaflet@1.9.4/dist/leaflet.js" crossorigin=""></script>
   <link rel="stylesheet" href="{{ url_for('static', filename='css/tokens.css') }}">
   <link rel="stylesheet" href="{{ url_for('static', filename='css/liquid-glass.css') }}">
   <link rel="stylesheet" href="{{ url_for('static', filename='css/layout.css') }}">
@@ -61,17 +63,17 @@
             <svg class="icon" viewBox="0 0 24 24"><rect x="4" y="4" width="16" height="16" rx="2"/><rect x="9" y="9" width="6" height="6"/><path d="M15 2v2"/><path d="M15 20v2"/><path d="M2 15h2"/><path d="M2 9h2"/><path d="M20 15h2"/><path d="M20 9h2"/><path d="M9 2v2"/><path d="M9 20v2"/></svg>
             E-CYCLE
           </button>
-          <button class="tab" data-tab="energy" type="button">
-            <svg class="icon" viewBox="0 0 24 24"><polygon points="13 2 3 14 12 14 11 22 21 10 12 10 13 2"/></svg>
-            WATTWISE
+          <button class="tab" data-tab="wastefinder" type="button">
+            <svg class="icon" viewBox="0 0 24 24"><path d="M20 10c0 6-8 12-8 12s-8-6-8-12a8 8 0 0 1 16 0Z"/><circle cx="12" cy="10" r="3"/></svg>
+            WASTE FINDER
           </button>
         </nav>
 
         <div class="topbar-actions">
-          <span id="sampleBadge" class="badge badge-warn hidden" title="Database currently includes simulated sample records">
-            <svg class="icon" viewBox="0 0 24 24"><path d="M10.29 3.86 1.82 18a2 2 0 0 0 1.71 3h16.94a2 2 0 0 0 1.71-3L13.71 3.86a2 2 0 0 0-3.42 0z"/><line x1="12" y1="9" x2="12" y2="13"/><line x1="12" y1="17" x2="12.01" y2="17"/></svg>
-            Simulated
-          </span>
+          <button id="btnUserProfile" class="glass-btn" type="button" title="Switch or set your user profile">
+            <svg class="icon" viewBox="0 0 24 24"><path d="M19 21v-2a4 4 0 0 0-4-4H9a4 4 0 0 0-4 4v2"/><circle cx="12" cy="7" r="4"/></svg>
+            <span id="activeUserName">Guest User</span>
+          </button>
           <button id="themeToggle" class="theme-toggle" type="button" aria-label="Toggle Light/Dark Theme" aria-pressed="false" title="Switch Forest Obsidian / Frosted Daylight">
             <span class="theme-toggle-thumb" aria-hidden="true"></span>
             <span class="theme-icon theme-icon-moon" aria-hidden="true">
@@ -80,10 +82,6 @@
             <span class="theme-icon theme-icon-sun" aria-hidden="true">
               <svg class="icon" viewBox="0 0 24 24"><circle cx="12" cy="12" r="4"/><path d="M12 2v2"/><path d="M12 20v2"/><path d="m4.93 4.93 1.41 1.41"/><path d="m17.66 17.66 1.41 1.41"/><path d="M2 12h2"/><path d="M20 12h2"/><path d="m6.34 17.66-1.41 1.41"/><path d="m19.07 4.93-1.41 1.41"/></svg>
             </span>
-          </button>
-          <button id="btnSample" class="glass-btn" type="button">
-            <svg class="icon" viewBox="0 0 24 24"><ellipse cx="12" cy="5" rx="9" ry="3"/><path d="M3 5v14c0 1.66 4 3 9 3s9-1.34 9-3V5"/><path d="M3 12c0 1.66 4 3 9 3s9-1.34 9-3"/></svg>
-            Sample
           </button>
           <button id="btnAnalyse" class="glass-btn glass-btn-primary" type="button">
             <svg class="icon" viewBox="0 0 24 24"><polyline points="22 12 18 12 15 21 9 3 6 12 2 12"/></svg>
@@ -98,16 +96,30 @@
     </header>
   </div>
 
+  <!-- User Profile Modal -->
+  <div id="userModal" class="modal-backdrop hidden" role="dialog" aria-modal="true" aria-labelledby="userModalTitle">
+    <div class="liquid-glass card modal-card">
+      <div class="card-head">
+        <div>
+          <h2 id="userModalTitle">User Access &amp; Profile</h2>
+          <p class="muted small">Enter your name and organization to save and view your personal records.</p>
+        </div>
+        <button id="btnCloseUserModal" class="glass-btn glass-btn-xs" type="button">Close</button>
+      </div>
+      <form id="formUserSession" class="form-stack">
+        <label>Your Name
+          <input type="text" id="userNameInput" name="name" placeholder="e.g. Aarav Sharma" required>
+        </label>
+        <label>Organization / Campus / City
+          <input type="text" id="userOrgInput" name="organization" placeholder="e.g. GreenTech Campus">
+        </label>
+        <button class="glass-btn glass-btn-primary" type="submit">Continue as User</button>
+      </form>
+    </div>
+  </div>
+
   <main class="container">
     <div id="toast" class="toast hidden" role="status" aria-live="polite"></div>
-
-    <div id="sampleBanner" class="liquid-glass alert hidden">
-      <div class="refract-lens" aria-hidden="true"></div>
-      <svg class="icon icon-lg" viewBox="0 0 24 24"><path d="M10.29 3.86 1.82 18a2 2 0 0 0 1.71 3h16.94a2 2 0 0 0 1.71-3L13.71 3.86a2 2 0 0 0-3.42 0z"/><line x1="12" y1="9" x2="12" y2="13"/><line x1="12" y1="17" x2="12.01" y2="17"/></svg>
-      <div>
-        <strong>Simulated Demo Data Loaded:</strong> Records marked <code>SIMULATED</code> are synthetic demo values from <code>sample.py</code>. Label them as simulated in demos and do not present them as live measurements.
-      </div>
-    </div>
 
     <!-- OVERVIEW TAB -->
     <section id="tab-overview" class="tab-panel active">
@@ -120,7 +132,7 @@
           </div>
           <h2 class="hero-title">Measured Sustainability,<br>Refracted Clearly.</h2>
           <p class="hero-lead">
-            Unified campus and facility intelligence across food waste reduction, circular e-waste recovery, and building energy anomalies—engineered for executive clarity.
+            Unified campus and community intelligence across food waste reduction, circular e-waste recovery, and AI-guided nearby waste drop-off routing.
           </p>
         </div>
 
@@ -133,7 +145,7 @@
                 Overall Sustainability Score
               </span>
               <div class="score-big mono" id="scoreOverall">—</div>
-              <p class="muted small" id="scoreWeights">Weights: 35% Food · 30% E-Waste · 35% Energy</p>
+              <p class="muted small" id="scoreWeights">Weights: 35% Food · 30% E-Cycle · 35% Waste Finder</p>
             </div>
             <div class="ring-wrap" aria-hidden="true">
               <svg viewBox="0 0 120 120" class="ring-svg">
@@ -185,37 +197,37 @@
           <div class="module-head">
             <div class="module-id">
               <span class="icon-well" aria-hidden="true">
-                <svg class="icon" viewBox="0 0 24 24"><polygon points="13 2 3 14 12 14 11 22 21 10 12 10 13 2"/></svg>
+                <svg class="icon" viewBox="0 0 24 24"><path d="M20 10c0 6-8 12-8 12s-8-6-8-12a8 8 0 0 1 16 0Z"/><circle cx="12" cy="10" r="3"/></svg>
               </span>
-              <span class="pill pill-energy">WATTWISE</span>
+              <span class="pill pill-wastefinder">WASTE FINDER</span>
             </div>
-            <span class="score-val mono" id="scoreEnergy">—</span>
+            <span class="score-val mono" id="scoreWasteFinder">—</span>
           </div>
-          <p class="metric-main" id="energyHeadline">No energy records yet</p>
-          <p class="muted small" id="energySub">Formula: 100 - 2 × weekly rise% - 5 × unusual days</p>
+          <p class="metric-main" id="wasteFinderHeadline">No drop-offs logged yet</p>
+          <p class="muted small" id="wasteFinderSub">Formula: completed drop-offs share</p>
         </article>
       </div>
 
       <!-- Asymmetric 58/42 Chart Split -->
       <div class="charts-editorial">
-        <article class="liquid-glass tilt-card card">
+        <article class="liquid-glass tilt-card card reveal-on-scroll">
           <div class="refract-lens" aria-hidden="true"></div>
           <div class="card-head">
             <div class="title-row">
               <span class="icon-well" aria-hidden="true">
-                <svg class="icon" viewBox="0 0 24 24"><polyline points="22 12 18 12 15 21 9 3 6 12 2 12"/></svg>
+                <svg class="icon" viewBox="0 0 24 24"><path d="M20 10c0 6-8 12-8 12s-8-6-8-12a8 8 0 0 1 16 0Z"/><circle cx="12" cy="10" r="3"/></svg>
               </span>
               <div>
-                <h2>Energy Usage &amp; Anomalies</h2>
-                <p class="muted small">Daily kWh with &gt;2σ flags and 7d trend</p>
+                <h2>Waste Finder Diversion</h2>
+                <p class="muted small">AI-classified streams routed to nearby facilities</p>
               </div>
             </div>
-            <span class="badge mono" id="energyForecastBadge">Forecast: —</span>
+            <span class="badge mono" id="wasteFinderBadge">Avg: —</span>
           </div>
-          <div id="chartEnergy" class="chart-box empty-chart">No data to plot</div>
+          <div id="chartWasteFinder" class="chart-box empty-chart">No waste drop-offs logged yet</div>
         </article>
 
-        <article class="liquid-glass tilt-card card">
+        <article class="liquid-glass tilt-card card reveal-on-scroll">
           <div class="refract-lens" aria-hidden="true"></div>
           <div class="card-head">
             <div class="title-row">
@@ -237,7 +249,7 @@
 
       <!-- Asymmetric 38/62 Pathways & Recommendations Split -->
       <div class="editorial-split">
-        <article class="liquid-glass tilt-card card">
+        <article class="liquid-glass tilt-card card reveal-on-scroll">
           <div class="refract-lens" aria-hidden="true"></div>
           <div class="card-head">
             <div class="title-row">
@@ -271,7 +283,7 @@
                 <option value="ALL">All Modules</option>
                 <option value="FOODPRINT">FOODPRINT</option>
                 <option value="E-CYCLE">E-CYCLE</option>
-                <option value="WATTWISE">WATTWISE</option>
+                <option value="WASTE FINDER">WASTE FINDER</option>
               </select>
               <select id="recFilterStatus" aria-label="Filter by status">
                 <option value="ALL">All Statuses</option>
@@ -308,7 +320,7 @@
                 <th>Overall</th>
                 <th>Food</th>
                 <th>E-Waste</th>
-                <th>Energy</th>
+                <th>Waste Finder</th>
               </tr>
             </thead>
             <tbody id="scoresHistoryBody">
@@ -317,6 +329,34 @@
           </table>
         </div>
       </article>
+
+      <hr class="editorial-divider">
+
+      <!-- Creator Credits Footer (First Page Only) -->
+      <footer class="creators-footer" aria-label="Project Creators">
+        <div class="creators-head">
+          <span class="eyebrow">Built By</span>
+          <p class="muted small">VERDANTIQ Engineering &amp; Research Team</p>
+        </div>
+        <div class="creators-grid">
+          <div class="liquid-glass creator-chip">
+            <span class="creator-name">RAJKUMAR M</span>
+            <span class="creator-role">Full Stack Developer</span>
+          </div>
+          <div class="liquid-glass creator-chip">
+            <span class="creator-name">KISHOR P</span>
+            <span class="creator-role">Frontend</span>
+          </div>
+          <div class="liquid-glass creator-chip">
+            <span class="creator-name">PREETHAM S</span>
+            <span class="creator-role">Information Gatherer</span>
+          </div>
+          <div class="liquid-glass creator-chip">
+            <span class="creator-name">KANISHKA M</span>
+            <span class="creator-role">Helper</span>
+          </div>
+        </div>
+      </footer>
     </section>
 
     <!-- FOODPRINT TAB -->
@@ -365,7 +405,6 @@
                   <th>Prepared</th>
                   <th>Consumed</th>
                   <th>Wasted</th>
-                  <th>Source</th>
                   <th></th>
                 </tr>
               </thead>
@@ -427,7 +466,6 @@
                   <th>Condition</th>
                   <th>Pathway</th>
                   <th>Status</th>
-                  <th>Source</th>
                   <th></th>
                 </tr>
               </thead>
@@ -438,85 +476,266 @@
       </div>
     </section>
 
-    <!-- WATTWISE TAB -->
-    <section id="tab-energy" class="tab-panel">
+    <!-- WASTE FINDER TAB -->
+    <section id="tab-wastefinder" class="tab-panel">
       <div class="split-grid">
         <article class="liquid-glass tilt-card card">
           <div class="refract-lens" aria-hidden="true"></div>
           <div class="title-row">
             <span class="icon-well" aria-hidden="true">
-              <svg class="icon" viewBox="0 0 24 24"><circle cx="12" cy="12" r="10"/><line x1="12" y1="8" x2="12" y2="16"/><line x1="8" y1="12" x2="16" y2="12"/></svg>
+              <svg class="icon" viewBox="0 0 24 24"><path d="M20 10c0 6-8 12-8 12s-8-6-8-12a8 8 0 0 1 16 0Z"/><circle cx="12" cy="10" r="3"/></svg>
             </span>
             <div>
-              <h2>Log Energy Reading</h2>
-              <p class="muted small">Daily electricity usage (kWh) per building.</p>
+              <h2>AI Waste Finder</h2>
+              <p class="muted small">Classify any waste item &amp; locate nearby drop-off centers via OpenStreetMap.</p>
             </div>
           </div>
-          <form id="formEnergy" class="form-stack">
-            <label>Date
-              <input type="date" name="date" required>
+          <form id="formWasteFinder" class="form-stack">
+            <label>What do you need to dispose of?
+              <input type="text" name="query" id="wfQueryInput" placeholder="e.g. Broken laptop battery, plastic bottles, food scraps" required>
             </label>
-            <label>Building
-              <input type="text" name="building" placeholder="Main block" value="Main block">
+            <label>City, Area, or Postal Code
+              <input type="text" name="location" id="wfLocationInput" placeholder="e.g. Bengaluru, London, 10001">
             </label>
-            <label>Usage (kWh)
-              <input type="number" name="kwh" step="0.1" min="0" placeholder="e.g. 245.5" required>
+            <div class="wf-geo-row">
+              <button id="btnUseLocation" class="glass-btn glass-btn-xs" type="button">
+                <svg class="icon" viewBox="0 0 24 24"><circle cx="12" cy="12" r="3"/><path d="M12 2v3"/><path d="M12 19v3"/><path d="M2 12h3"/><path d="M19 12h3"/></svg>
+                Use My GPS Location
+              </button>
+              <span id="wfGeoStatus" class="muted small"></span>
+            </div>
+            <label>Search Radius
+              <select name="radius_km" id="wfRadiusSelect">
+                <option value="5">Within 5 km</option>
+                <option value="10" selected>Within 10 km</option>
+                <option value="25">Within 25 km</option>
+              </select>
             </label>
-            <button class="glass-btn glass-btn-primary" type="submit">Add Energy Reading</button>
+            <button class="glass-btn glass-btn-primary" type="submit">Find Nearby Facilities</button>
           </form>
         </article>
 
-        <article class="liquid-glass card">
-          <div class="refract-lens" aria-hidden="true"></div>
+        <div class="wf-results-stack">
+          <article class="liquid-glass card">
+            <div class="refract-lens" aria-hidden="true"></div>
+            <div class="card-head">
+              <div class="title-row">
+                <span class="icon-well" aria-hidden="true">
+                  <svg class="icon" viewBox="0 0 24 24"><path d="M12 2a7 7 0 0 0-7 7c0 2.38 1.19 4.47 3 5.74V17a1 1 0 0 0 1 1h6a1 1 0 0 0 1-1v-2.26c1.81-1.27 3-3.36 3-5.74a7 7 0 0 0-7-7Z"/><path d="M9 21h6"/></svg>
+                </span>
+                <div>
+                  <h2>AI Classification &amp; Nearby Drop-Offs</h2>
+                  <p class="muted small" id="wfSearchSubtitle">Enter an item and location to classify and discover recycling centers near you.</p>
+                </div>
+              </div>
+            </div>
+            <div id="wfClassificationBox" class="note-box hidden"></div>
+            <div id="wfMap" class="wf-map hidden" aria-label="Nearby waste disposal facilities map"></div>
+            <div id="wfBookingCard" class="wf-booking-card hidden">
+              <div class="card-head" style="margin-bottom:8px">
+                <div>
+                  <h3>Book Disposal Slot</h3>
+                  <p class="muted small" id="wfBookFacilityLabel"></p>
+                </div>
+                <button id="btnCancelBooking" class="glass-btn glass-btn-xs" type="button">Close</button>
+              </div>
+              <form id="formBookSlot" class="wf-booking-grid">
+                <label>Drop-Off Date
+                  <input type="date" id="wfBookDate" name="slot_date" required>
+                </label>
+                <label>Time Slot
+                  <select id="wfBookTime" name="slot_time" required>
+                    <option value="09:00 - 10:00">09:00 - 10:00 AM</option>
+                    <option value="10:30 - 11:30" selected>10:30 - 11:30 AM</option>
+                    <option value="12:00 - 13:00">12:00 - 01:00 PM</option>
+                    <option value="14:00 - 15:00">02:00 - 03:00 PM</option>
+                    <option value="15:30 - 16:30">03:30 - 04:30 PM</option>
+                    <option value="17:00 - 18:00">05:00 - 06:00 PM</option>
+                  </select>
+                </label>
+                <label>Est. Weight (kg)
+                  <input type="number" id="wfBookWeight" name="estimated_kg" step="0.1" min="0.1" value="2.0" required>
+                </label>
+                <label>Notes (optional)
+                  <input type="text" id="wfBookNotes" name="notes" placeholder="e.g. Taped battery terminals">
+                </label>
+                <div class="wf-booking-actions">
+                  <button class="glass-btn glass-btn-primary" type="submit">Confirm Slot Booking</button>
+                </div>
+              </form>
+            </div>
+            <div id="wfFacilitiesList" class="rec-list" style="margin-top:12px">
+              <p class="muted small">No search run yet. Try <strong>"Broken laptop battery"</strong> near your city or GPS location.</p>
+            </div>
+          </article>
+
+          <article class="liquid-glass card">
+            <div class="refract-lens" aria-hidden="true"></div>
+            <div class="card-head">
+              <h2>Booked Slots &amp; Drop-Offs</h2>
+              <span class="badge" id="wfCountBadge">0 records</span>
+            </div>
+            <div class="table-wrap">
+              <table>
+                <thead>
+                  <tr>
+                    <th>Slot</th>
+                    <th>Item</th>
+                    <th>Category</th>
+                    <th>Facility</th>
+                    <th>Weight / Dist</th>
+                    <th>Code</th>
+                    <th>Status</th>
+                    <th></th>
+                  </tr>
+                </thead>
+                <tbody id="wfTableBody"></tbody>
+              </table>
+            </div>
+          </article>
+        </div>
+      </div>
+    </section>
+
+    <!-- SUPERVISOR / ADMIN TAB -->
+    <section id="tab-supervisor" class="tab-panel">
+      <div id="supervisorLoginCard" class="liquid-glass card supervisor-login-card">
+        <div class="refract-lens" aria-hidden="true"></div>
+        <div class="title-row">
+          <span class="icon-well" aria-hidden="true">
+            <svg class="icon" viewBox="0 0 24 24"><rect x="3" y="11" width="18" height="11" rx="2"/><path d="M7 11V7a5 5 0 0 1 10 0v4"/></svg>
+          </span>
+          <div>
+            <h2>Supervisor &amp; Admin Access</h2>
+            <p class="muted small">Enter the supervisor password to inspect all users' sustainability logs, scores, and disposal slot bookings.</p>
+          </div>
+        </div>
+        <form id="formSupervisorLogin" class="form-stack" style="margin-top:14px">
+          <label>Supervisor Password
+            <input type="password" id="supervisorPasswordInput" name="password" placeholder="Enter supervisor password" required>
+          </label>
+          <button class="glass-btn glass-btn-primary" type="submit">Unlock Supervisor Panel</button>
+        </form>
+      </div>
+
+      <div id="supervisorDashboard" class="hidden">
+        <div class="liquid-glass card" style="margin-bottom:18px">
           <div class="card-head">
-            <h2>Energy Readings</h2>
-            <span class="badge" id="energyCountBadge">0 records</span>
+            <div>
+              <h2>Supervisor Overview — All Users</h2>
+              <p class="muted small">Cross-user sustainability telemetry, disposal slot bookings, and audit logs.</p>
+            </div>
+            <div style="display:flex;gap:8px;align-items:center">
+              <button id="btnSupervisorRefresh" class="glass-btn glass-btn-xs" type="button">Refresh</button>
+              <button id="btnSupervisorLogout" class="glass-btn glass-btn-danger glass-btn-xs" type="button">Lock / Logout</button>
+            </div>
+          </div>
+          <div class="kpi-grid" id="supervisorTotalsGrid">
+            <div class="note-box"><strong>Total Users</strong><div class="score-val mono" id="supTotalUsers">0</div></div>
+            <div class="note-box"><strong>Food Records</strong><div class="score-val mono" id="supTotalFood">0</div></div>
+            <div class="note-box"><strong>E-Waste Records</strong><div class="score-val mono" id="supTotalEwaste">0</div></div>
+            <div class="note-box"><strong>Disposal Bookings</strong><div class="score-val mono" id="supTotalBookings">0</div></div>
+          </div>
+        </div>
+
+        <article class="liquid-glass card" style="margin-bottom:18px">
+          <div class="card-head">
+            <h2>Registered Users &amp; Scores</h2>
+            <span class="badge" id="supUsersBadge">0 users</span>
           </div>
           <div class="table-wrap">
             <table>
               <thead>
                 <tr>
-                  <th>Date</th>
-                  <th>Building</th>
-                  <th>kWh</th>
-                  <th>Source</th>
-                  <th></th>
+                  <th>User</th>
+                  <th>Organization</th>
+                  <th>Food</th>
+                  <th>E-Waste</th>
+                  <th>Bookings</th>
+                  <th>Overall Score</th>
                 </tr>
               </thead>
-              <tbody id="energyTableBody"></tbody>
+              <tbody id="supUsersTableBody"></tbody>
             </table>
           </div>
         </article>
+
+        <article class="liquid-glass card" style="margin-bottom:18px">
+          <div class="card-head">
+            <h2>All Users — Waste Disposal Slot Bookings</h2>
+            <span class="badge" id="supWfBadge">0 records</span>
+          </div>
+          <div class="table-wrap">
+            <table>
+              <thead>
+                <tr>
+                  <th>User</th>
+                  <th>Slot</th>
+                  <th>Item</th>
+                  <th>Facility</th>
+                  <th>Weight / Dist</th>
+                  <th>Code</th>
+                  <th>Status</th>
+                </tr>
+              </thead>
+              <tbody id="supWfTableBody"></tbody>
+            </table>
+          </div>
+        </article>
+
+        <div class="split-grid">
+          <article class="liquid-glass card">
+            <div class="card-head">
+              <h2>All Users — Food Records</h2>
+              <span class="badge" id="supFoodBadge">0 records</span>
+            </div>
+            <div class="table-wrap">
+              <table>
+                <thead>
+                  <tr>
+                    <th>User</th>
+                    <th>Date</th>
+                    <th>Prepared</th>
+                    <th>Consumed</th>
+                    <th>Wasted</th>
+                  </tr>
+                </thead>
+                <tbody id="supFoodTableBody"></tbody>
+              </table>
+            </div>
+          </article>
+
+          <article class="liquid-glass card">
+            <div class="card-head">
+              <h2>All Users — E-Waste Records</h2>
+              <span class="badge" id="supEwasteBadge">0 records</span>
+            </div>
+            <div class="table-wrap">
+              <table>
+                <thead>
+                  <tr>
+                    <th>User</th>
+                    <th>Date</th>
+                    <th>Device</th>
+                    <th>Qty</th>
+                    <th>Condition</th>
+                    <th>Status</th>
+                  </tr>
+                </thead>
+                <tbody id="supEwasteTableBody"></tbody>
+              </table>
+            </div>
+          </article>
+        </div>
       </div>
     </section>
 
-    <hr class="editorial-divider">
-
-    <!-- Creator Credits Footer -->
-    <footer class="creators-footer" aria-label="Project Creators">
-      <div class="creators-head">
-        <span class="eyebrow">Built By</span>
-        <p class="muted small">VERDANTIQ Engineering &amp; Research Team</p>
-      </div>
-      <div class="creators-grid">
-        <div class="liquid-glass creator-chip">
-          <span class="creator-name">RAJKUMAR M</span>
-          <span class="creator-role">Full Stack Developer</span>
-        </div>
-        <div class="liquid-glass creator-chip">
-          <span class="creator-name">KISHOR</span>
-          <span class="creator-role">Frontend</span>
-        </div>
-        <div class="liquid-glass creator-chip">
-          <span class="creator-name">PREETAM</span>
-          <span class="creator-role">Information Gatherer</span>
-        </div>
-        <div class="liquid-glass creator-chip">
-          <span class="creator-name">KANISHKA M</span>
-          <span class="creator-role">Helper</span>
-        </div>
-      </div>
-    </footer>
+    <div class="supervisor-portal-bar">
+      <button id="btnOpenSupervisor" class="glass-btn glass-btn-xs" type="button">
+        <svg class="icon" viewBox="0 0 24 24"><rect x="3" y="11" width="18" height="11" rx="2"/><path d="M7 11V7a5 5 0 0 1 10 0v4"/></svg>
+        Supervisor Access
+      </button>
+    </div>
   </main>
 
   <script type="module" src="{{ url_for('static', filename='js/app.js') }}"></script>

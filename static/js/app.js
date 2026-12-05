@@ -1,5 +1,5 @@
 import { api, esc, showToast } from "./api.js";
-import { renderEwasteChart, renderLineForecastChart } from "./charts.js";
+import { renderEwasteChart, renderLineForecastChart, renderWasteFinderChart } from "./charts.js";
 import { initLiquidGlassFX } from "./glass-fx.js";
 
 const $ = (sel) => document.querySelector(sel);
@@ -11,13 +11,18 @@ const state = {
   scores: [],
   food: [],
   ewaste: [],
-  energy: [],
+  waste_finder: [],
+  geo: null,
+  lastSearch: null,
+  wfMap: null,
+  wfMarkers: [],
+  selectedFacility: null,
 };
 
 const MODULE_PILL = {
   FOODPRINT: "pill-food",
   "E-CYCLE": "pill-ewaste",
-  WATTWISE: "pill-energy",
+  "WASTE FINDER": "pill-wastefinder",
 };
 
 function setDefaultDates() {
@@ -50,13 +55,34 @@ function renderRing(score) {
   ring.style.stroke = pct >= 75 ? "#34d399" : pct >= 50 ? "#fbbf24" : "#fb7185";
 }
 
+function animateCounter(el, target, decimals = 1) {
+  if (target == null || !Number.isFinite(Number(target))) {
+    el.textContent = "—";
+    return;
+  }
+  const end = Number(target);
+  const start = Number(el.dataset.val ?? 0) || 0;
+  el.dataset.val = end;
+  const dur = 550;
+  const t0 = performance.now();
+  function step(now) {
+    const p = Math.min(1, (now - t0) / dur);
+    const eased = 1 - Math.pow(1 - p, 3);
+    const cur = start + (end - start) * eased;
+    el.textContent = decimals === 0 ? Math.round(cur) : cur.toFixed(decimals);
+    if (p < 1) requestAnimationFrame(step);
+    else el.textContent = String(end);
+  }
+  requestAnimationFrame(step);
+}
+
 function renderAnalysis(res) {
   state.analysis = res;
   const s = res.scores || {};
-  $("#scoreOverall").textContent = s.overall != null ? s.overall : "—";
-  $("#scoreFood").textContent = s.food != null ? s.food : "—";
-  $("#scoreEwaste").textContent = s.ewaste != null ? s.ewaste : "—";
-  $("#scoreEnergy").textContent = s.energy != null ? s.energy : "—";
+  animateCounter($("#scoreOverall"), s.overall, 1);
+  animateCounter($("#scoreFood"), s.food, 1);
+  animateCounter($("#scoreEwaste"), s.ewaste, 1);
+  animateCounter($("#scoreWasteFinder"), s.waste_finder, 1);
   renderRing(s.overall);
   $("#crossDomainNote").textContent = res.cross_domain_note || "";
 
@@ -90,27 +116,16 @@ function renderAnalysis(res) {
     renderEwasteChart(null);
   }
 
-  const N = res.energy;
-  if (N) {
-    const sign = N.weekly_change_pct > 0 ? "+" : "";
-    $("#energyHeadline").textContent = `Avg ${N.avg_kwh_per_day} kWh/day · ${sign}${N.weekly_change_pct}% wk`;
-    const nTotal = (N.forecast_7d_kwh || []).reduce((a, b) => a + b, 0);
-    $("#energyForecastBadge").textContent = `7d forecast: ${nTotal.toFixed(0)} kWh`;
-    renderLineForecastChart("#chartEnergy", N.daily, N.forecast_7d_kwh, {
-      valueKey: "kwh",
-      unit: "kWh",
-      color: "var(--chart-line-neutral)",
-      forecastColor: "var(--chart-accent)",
-      showAnomalyLegend: true,
-      label: "Energy usage trend",
-    });
+  const W = res.waste_finder;
+  if (W) {
+    $("#wasteFinderHeadline").textContent = `${W.dropped_off} of ${W.total} drop-offs completed`;
+    $("#wasteFinderBadge").textContent = `Avg: ${W.avg_distance_km} km`;
+    renderWasteFinderChart(W);
   } else {
-    $("#energyHeadline").textContent = "No energy records yet";
-    $("#energyForecastBadge").textContent = "Forecast: —";
-    renderLineForecastChart("#chartEnergy", [], [], {});
+    $("#wasteFinderHeadline").textContent = "No drop-offs logged yet";
+    $("#wasteFinderBadge").textContent = "Avg: —";
+    renderWasteFinderChart(null);
   }
-
-  if (res.sample_info) setSampleBanner(res.sample_info.has_sample);
 }
 
 function renderRecommendations() {
@@ -171,7 +186,7 @@ function renderScoresHistory() {
         <td><strong>${esc(s.overall)}</strong></td>
         <td>${esc(s.food)}</td>
         <td>${esc(s.ewaste)}</td>
-        <td>${esc(s.energy)}</td>
+        <td>${esc(s.waste_finder)}</td>
       </tr>
     `
     )
@@ -196,12 +211,11 @@ function renderTables() {
             <td>${esc(r.prepared_kg)} kg</td>
             <td>${esc(r.consumed_kg)} kg</td>
             <td>${esc(r.wasted_kg)} kg</td>
-            <td>${sourceBadge(r)}</td>
             <td><button class="glass-btn glass-btn-danger glass-btn-xs del-row" data-endpoint="/api/food/${r.id}">Delete</button></td>
           </tr>`
         )
         .join("")
-    : '<tr><td colspan="6" class="muted">No food records logged yet.</td></tr>';
+    : '<tr><td colspan="5" class="muted">No food records logged yet.</td></tr>';
 
   $("#ewasteCountBadge").textContent = `${state.ewaste.length} records`;
   $("#ewasteTableBody").innerHTML = state.ewaste.length
@@ -221,41 +235,53 @@ function renderTables() {
                 <option value="Recovered" ${r.status === "Recovered" ? "selected" : ""}>Recovered</option>
               </select>
             </td>
-            <td>${sourceBadge(r)}</td>
             <td><button class="glass-btn glass-btn-danger glass-btn-xs del-row" data-endpoint="/api/ewaste/${r.id}">Delete</button></td>
           </tr>`
         )
         .join("")
-    : '<tr><td colspan="8" class="muted">No e-waste records logged yet.</td></tr>';
+    : '<tr><td colspan="7" class="muted">No e-waste records logged yet.</td></tr>';
 
-  $("#energyCountBadge").textContent = `${state.energy.length} records`;
-  $("#energyTableBody").innerHTML = state.energy.length
-    ? [...state.energy]
-        .reverse()
+  $("#wfCountBadge").textContent = `${state.waste_finder.length} records`;
+  $("#wfTableBody").innerHTML = state.waste_finder.length
+    ? state.waste_finder
         .map(
-          (r) => `
+          (r) => {
+            const slotText = r.slot_date
+              ? `${esc(r.slot_date)}${r.slot_time ? `<br><span class="muted small">${esc(r.slot_time)}</span>` : ""}`
+              : esc(r.date);
+            const weightDist = `${r.estimated_kg ? `${esc(r.estimated_kg)} kg · ` : ""}${esc(r.distance_km)} km`;
+            return `
           <tr>
-            <td>${esc(r.date)}</td>
-            <td>${esc(r.building)}</td>
-            <td>${esc(r.kwh)} kWh</td>
-            <td>${sourceBadge(r)}</td>
-            <td><button class="glass-btn glass-btn-danger glass-btn-xs del-row" data-endpoint="/api/energy/${r.id}">Delete</button></td>
-          </tr>`
+            <td>${slotText}</td>
+            <td>${esc(r.item_query)}</td>
+            <td><span class="pill pill-wastefinder">${esc(r.category)}</span></td>
+            <td>${esc(r.facility_name)}</td>
+            <td class="mono">${weightDist}</td>
+            <td class="mono">${r.booking_code ? esc(r.booking_code) : "—"}</td>
+            <td>
+              <select class="wf-status-select" data-id="${r.id}" aria-label="Drop-off status">
+                <option value="Booked" ${r.status === "Booked" ? "selected" : ""}>Booked</option>
+                <option value="Planned" ${r.status === "Planned" ? "selected" : ""}>Planned</option>
+                <option value="Dropped Off" ${r.status === "Dropped Off" ? "selected" : ""}>Dropped Off</option>
+                <option value="Cancelled" ${r.status === "Cancelled" ? "selected" : ""}>Cancelled</option>
+              </select>
+            </td>
+            <td><button class="glass-btn glass-btn-danger glass-btn-xs del-row" data-endpoint="/api/waste-finder/logs/${r.id}">Delete</button></td>
+          </tr>`;
+          }
         )
         .join("")
-    : '<tr><td colspan="5" class="muted">No energy readings logged yet.</td></tr>';
-
-  const anySample = [...state.food, ...state.ewaste, ...state.energy].some((r) => r.is_sample);
-  setSampleBanner(anySample);
+    : '<tr><td colspan="8" class="muted">No waste disposal slots booked yet.</td></tr>';
 }
 
 async function refreshAll(runAnalyse = false) {
   if (runAnalyse) {
     const res = await api("/api/analyse", { method: "POST" });
     const data = await api("/api/bootstrap");
+    if (data.user) $("#activeUserName").textContent = data.user.name;
     state.food = data.food;
     state.ewaste = data.ewaste;
-    state.energy = data.energy;
+    state.waste_finder = data.waste_finder;
     state.recommendations = data.recommendations;
     state.scores = data.scores;
     renderTables();
@@ -266,33 +292,234 @@ async function refreshAll(runAnalyse = false) {
   }
 
   const data = await api("/api/bootstrap");
+  if (data.user) $("#activeUserName").textContent = data.user.name;
   state.food = data.food;
   state.ewaste = data.ewaste;
-  state.energy = data.energy;
+  state.waste_finder = data.waste_finder;
   state.recommendations = data.recommendations;
   state.scores = data.scores;
   renderTables();
   renderRecommendations();
   renderScoresHistory();
   renderAnalysis(data.summary);
+  if (data.supervisor?.authenticated) {
+    loadSupervisorData().catch(() => {});
+  }
+}
+
+async function loadSupervisorData() {
+  const data = await api("/api/supervisor/data");
+  $("#supervisorLoginCard").classList.add("hidden");
+  $("#supervisorDashboard").classList.remove("hidden");
+  $("#supTotalUsers").textContent = data.totals.users;
+  $("#supTotalFood").textContent = data.totals.food;
+  $("#supTotalEwaste").textContent = data.totals.ewaste;
+  $("#supTotalBookings").textContent = data.totals.waste_finder;
+  $("#supUsersBadge").textContent = `${data.users.length} users`;
+
+  $("#supUsersTableBody").innerHTML = data.users.length
+    ? data.users
+        .map(
+          (u) => `
+          <tr>
+            <td><strong>${esc(u.name)}</strong></td>
+            <td>${esc(u.organization)}</td>
+            <td class="mono">${u.counts.food}</td>
+            <td class="mono">${u.counts.ewaste}</td>
+            <td class="mono">${u.counts.waste_finder}</td>
+            <td class="mono">${u.scores.overall != null ? u.scores.overall : "—"}</td>
+          </tr>`
+        )
+        .join("")
+    : '<tr><td colspan="6" class="muted">No users registered yet.</td></tr>';
+
+  $("#supWfBadge").textContent = `${data.waste_finder.length} records`;
+  $("#supWfTableBody").innerHTML = data.waste_finder.length
+    ? data.waste_finder
+        .map(
+          (r) => `
+          <tr>
+            <td><strong>${esc(r.user_name)}</strong><br><span class="muted small">${esc(r.organization)}</span></td>
+            <td>${esc(r.slot_date || r.date)}${r.slot_time ? `<br><span class="muted small">${esc(r.slot_time)}</span>` : ""}</td>
+            <td>${esc(r.item_query)}</td>
+            <td>${esc(r.facility_name)}</td>
+            <td class="mono">${r.estimated_kg ? `${esc(r.estimated_kg)} kg · ` : ""}${esc(r.distance_km)} km</td>
+            <td class="mono">${esc(r.booking_code || "—")}</td>
+            <td>
+              <select class="wf-status-select" data-id="${r.id}">
+                <option value="Booked" ${r.status === "Booked" ? "selected" : ""}>Booked</option>
+                <option value="Planned" ${r.status === "Planned" ? "selected" : ""}>Planned</option>
+                <option value="Dropped Off" ${r.status === "Dropped Off" ? "selected" : ""}>Dropped Off</option>
+                <option value="Cancelled" ${r.status === "Cancelled" ? "selected" : ""}>Cancelled</option>
+              </select>
+            </td>
+          </tr>`
+        )
+        .join("")
+    : '<tr><td colspan="7" class="muted">No disposal bookings across users yet.</td></tr>';
+
+  $("#supFoodBadge").textContent = `${data.food.length} records`;
+  $("#supFoodTableBody").innerHTML = data.food.length
+    ? data.food
+        .map(
+          (r) => `
+          <tr>
+            <td>${esc(r.user_name)}</td>
+            <td>${esc(r.date)}</td>
+            <td>${esc(r.prepared_kg)} kg</td>
+            <td>${esc(r.consumed_kg)} kg</td>
+            <td>${esc(r.wasted_kg)} kg</td>
+          </tr>`
+        )
+        .join("")
+    : '<tr><td colspan="5" class="muted">No food records across users yet.</td></tr>';
+
+  $("#supEwasteBadge").textContent = `${data.ewaste.length} records`;
+  $("#supEwasteTableBody").innerHTML = data.ewaste.length
+    ? data.ewaste
+        .map(
+          (r) => `
+          <tr>
+            <td>${esc(r.user_name)}</td>
+            <td>${esc(r.date)}</td>
+            <td>${esc(r.device_type)}</td>
+            <td>${esc(r.quantity)}</td>
+            <td>${esc(r.condition)}</td>
+            <td>${esc(r.status)}</td>
+          </tr>`
+        )
+        .join("")
+    : '<tr><td colspan="6" class="muted">No e-waste records across users yet.</td></tr>';
+}
+
+function renderWasteMap(center, facilities) {
+  const mapEl = $("#wfMap");
+  if (!mapEl || typeof window.L === "undefined" || !center || center.lat == null || center.lon == null) return;
+  mapEl.classList.remove("hidden");
+
+  if (!state.wfMap) {
+    state.wfMap = window.L.map(mapEl).setView([center.lat, center.lon], 13);
+    window.L.tileLayer("https://{s}.tile.openstreetmap.org/{z}/{x}/{y}.png", {
+      attribution: "&copy; OpenStreetMap contributors",
+      maxZoom: 19,
+    }).addTo(state.wfMap);
+  } else {
+    state.wfMap.setView([center.lat, center.lon], 13);
+  }
+
+  state.wfMarkers.forEach((m) => state.wfMap.removeLayer(m));
+  state.wfMarkers = [];
+
+  const userMarker = window.L.circleMarker([center.lat, center.lon], {
+    radius: 9,
+    color: "#34d399",
+    fillColor: "#10b981",
+    fillOpacity: 0.9,
+    weight: 3,
+  })
+    .addTo(state.wfMap)
+    .bindPopup(`<strong>Your Location</strong><br>${esc(center.label || "Search Center")}`);
+  state.wfMarkers.push(userMarker);
+
+  const bounds = [[center.lat, center.lon]];
+  (facilities || []).forEach((f, idx) => {
+    if (f.lat == null || f.lon == null) return;
+    bounds.push([f.lat, f.lon]);
+    const marker = window.L.marker([f.lat, f.lon]).addTo(state.wfMap);
+    marker.bindPopup(
+      `<strong>${esc(f.name)}</strong><br>${esc(f.distance_km)} km · ${esc(f.opening_hours)}<br>` +
+        `<button type="button" class="wf-popup-book" data-idx="${idx}" style="margin-top:6px;padding:4px 10px;border-radius:6px;border:0;background:#10b981;color:#fff;cursor:pointer;">Book Slot</button>`
+    );
+    state.wfMarkers.push(marker);
+  });
+
+  if (bounds.length > 1) {
+    state.wfMap.fitBounds(bounds, { padding: [28, 28], maxZoom: 14 });
+  }
+  setTimeout(() => state.wfMap && state.wfMap.invalidateSize(), 120);
+}
+
+function openBookingCard(idx) {
+  if (!state.lastSearch || !state.lastSearch.facilities[idx]) return;
+  const f = state.lastSearch.facilities[idx];
+  state.selectedFacility = f;
+  $("#wfBookFacilityLabel").textContent = `${f.name} · ${f.distance_km} km (${f.opening_hours})`;
+  const tomorrow = new Date(Date.now() + 86400000).toISOString().slice(0, 10);
+  if (!$("#wfBookDate").value) $("#wfBookDate").value = tomorrow;
+  $("#wfBookingCard").classList.remove("hidden");
+  $("#wfBookingCard").scrollIntoView({ behavior: "smooth", block: "nearest" });
 }
 
 function wireEvents() {
   $$(".tab").forEach((btn) =>
-    btn.addEventListener("click", () => switchTab(btn.dataset.tab))
+    btn.addEventListener("click", () => {
+      switchTab(btn.dataset.tab);
+      if (btn.dataset.tab === "wastefinder" && state.wfMap) {
+        setTimeout(() => state.wfMap.invalidateSize(), 120);
+      }
+    })
   );
 
   $("#recFilterModule").addEventListener("change", renderRecommendations);
   $("#recFilterStatus").addEventListener("change", renderRecommendations);
 
-  $("#btnSample").addEventListener("click", async () => {
+  $("#btnUserProfile").addEventListener("click", () => {
+    $("#userModal").classList.remove("hidden");
+  });
+
+  $("#btnCloseUserModal").addEventListener("click", () => {
+    $("#userModal").classList.add("hidden");
+  });
+
+  $("#formUserSession").addEventListener("submit", async (e) => {
+    e.preventDefault();
+    const fd = new FormData(e.target);
     try {
-      const res = await api("/api/sample", { method: "POST" });
-      await refreshAll(true);
-      showToast(res.note || "Sample data loaded and analysed.");
+      const user = await api("/api/users/session", {
+        method: "POST",
+        body: JSON.stringify({
+          name: String(fd.get("name") || "").trim(),
+          organization: String(fd.get("organization") || "").trim(),
+        }),
+      });
+      $("#userModal").classList.add("hidden");
+      await refreshAll(false);
+      showToast(`Signed in as ${user.name} (${user.organization}).`);
     } catch (err) {
       showToast(err.message, true);
     }
+  });
+
+  $("#formSupervisorLogin").addEventListener("submit", async (e) => {
+    e.preventDefault();
+    const pw = $("#supervisorPasswordInput").value;
+    try {
+      await api("/api/supervisor/login", {
+        method: "POST",
+        body: JSON.stringify({ password: pw }),
+      });
+      $("#supervisorPasswordInput").value = "";
+      await loadSupervisorData();
+      showToast("Supervisor panel unlocked.");
+    } catch (err) {
+      showToast(err.message, true);
+    }
+  });
+
+  $("#btnSupervisorRefresh").addEventListener("click", () => {
+    loadSupervisorData().then(() => showToast("Supervisor view refreshed.")).catch((err) => showToast(err.message, true));
+  });
+
+  $("#btnSupervisorLogout").addEventListener("click", async () => {
+    await api("/api/supervisor/logout", { method: "POST" });
+    $("#supervisorDashboard").classList.add("hidden");
+    $("#supervisorLoginCard").classList.remove("hidden");
+    showToast("Supervisor panel locked.");
+  });
+
+  $("#btnOpenSupervisor").addEventListener("click", () => {
+    switchTab("supervisor");
+    window.scrollTo({ top: 0, behavior: "smooth" });
   });
 
   $("#btnAnalyse").addEventListener("click", async () => {
@@ -305,7 +532,7 @@ function wireEvents() {
   });
 
   $("#btnReset").addEventListener("click", async () => {
-    if (!window.confirm("Clear all Food, E-Waste, Energy, Recommendations, and Score records?")) return;
+    if (!window.confirm("Clear all Food, E-Cycle, Waste Finder, Recommendations, and Score records?")) return;
     try {
       await api("/api/reset", { method: "POST" });
       await refreshAll(true);
@@ -359,22 +586,129 @@ function wireEvents() {
     }
   });
 
-  $("#formEnergy").addEventListener("submit", async (e) => {
+  $("#btnUseLocation").addEventListener("click", () => {
+    if (!navigator.geolocation) {
+      showToast("Geolocation is not supported by your browser.", true);
+      return;
+    }
+    $("#wfGeoStatus").textContent = "Locating...";
+    navigator.geolocation.getCurrentPosition(
+      (pos) => {
+        state.geo = { lat: pos.coords.latitude, lon: pos.coords.longitude };
+        $("#wfGeoStatus").textContent = `GPS: ${state.geo.lat.toFixed(3)}, ${state.geo.lon.toFixed(3)}`;
+        showToast("GPS coordinates ready.");
+      },
+      (err) => {
+        $("#wfGeoStatus").textContent = "";
+        showToast(`Location error: ${err.message}`, true);
+      },
+      { timeout: 10000 }
+    );
+  });
+
+  $("#formWasteFinder").addEventListener("submit", async (e) => {
     e.preventDefault();
     const fd = new FormData(e.target);
+    const query = String(fd.get("query") || "").trim();
+    const location = String(fd.get("location") || "").trim();
+    const radius_km = Number(fd.get("radius_km") || 10);
+    const list = $("#wfFacilitiesList");
+    const clsBox = $("#wfClassificationBox");
+    list.innerHTML = '<p class="muted small">Classifying waste item and querying OpenStreetMap facilities...</p>';
+
     try {
-      await api("/api/energy", {
+      const payload = { query, location, radius_km };
+      if (!location && state.geo) {
+        payload.lat = state.geo.lat;
+        payload.lon = state.geo.lon;
+      }
+      const res = await api("/api/waste-finder/search", {
+        method: "POST",
+        body: JSON.stringify(payload),
+      });
+      state.lastSearch = res;
+      const c = res.classification;
+      clsBox.classList.remove("hidden");
+      clsBox.innerHTML = `
+        <div class="rec-meta" style="margin-bottom:4px">
+          <span class="pill pill-accent">${esc(c.ai_provider || "AI")} Category: ${esc(c.category)}</span>
+          <span class="badge">${esc(c.pathway)}</span>
+          <span class="badge">Hazard: ${esc(c.hazard_level)}</span>
+        </div>
+        <p style="margin:4px 0 0">${esc(c.handling_tip)}</p>
+      `;
+      $("#wfSearchSubtitle").textContent = `Showing centers near ${res.center?.label || "your location"}`;
+      renderWasteMap(res.center, res.facilities);
+
+      const warnHtml = res.api_warning ? `<p class="muted small" style="margin-bottom:8px">${esc(res.api_warning)}</p>` : "";
+      if (!res.facilities || !res.facilities.length) {
+        list.innerHTML = warnHtml + '<p class="muted small">No recycling centers found within this radius. Try increasing the radius to 25 km.</p>';
+        return;
+      }
+
+      list.innerHTML =
+        warnHtml +
+        res.facilities
+          .map(
+            (f, idx) => `
+          <div class="rec-item">
+            <div class="rec-body">
+              <div class="rec-meta">
+                ${f.exact_match ? '<span class="pill pill-accent">Best Match</span>' : '<span class="badge">' + esc(f.amenity) + "</span>"}
+                <span class="badge mono">${esc(f.distance_km)} km</span>
+                <span class="badge">${esc(f.opening_hours)}</span>
+              </div>
+              <h3>${esc(f.name)}</h3>
+              <p class="muted small">${esc(f.address)}</p>
+              ${f.accepted?.length ? `<p class="muted small">Accepts: ${esc(f.accepted.join(", "))}</p>` : ""}
+            </div>
+            <div class="wf-actions-col">
+              <button class="glass-btn glass-btn-xs wf-locate-btn" data-idx="${idx}" type="button">Locate</button>
+              <a class="glass-btn glass-btn-xs" href="${esc(f.maps_url)}" target="_blank" rel="noopener noreferrer">Directions</a>
+              <button class="glass-btn glass-btn-primary glass-btn-xs wf-book-btn" data-idx="${idx}" type="button">Book Slot</button>
+            </div>
+          </div>`
+          )
+          .join("");
+    } catch (err) {
+      list.innerHTML = `<p class="muted small">${esc(err.message)}</p>`;
+      showToast(err.message, true);
+    }
+  });
+
+  $("#btnCancelBooking").addEventListener("click", () => {
+    $("#wfBookingCard").classList.add("hidden");
+    state.selectedFacility = null;
+  });
+
+  $("#formBookSlot").addEventListener("submit", async (e) => {
+    e.preventDefault();
+    if (!state.selectedFacility || !state.lastSearch) return;
+    const f = state.selectedFacility;
+    const fd = new FormData(e.target);
+    try {
+      const res = await api("/api/waste-finder/logs", {
         method: "POST",
         body: JSON.stringify({
-          date: fd.get("date"),
-          building: fd.get("building"),
-          kwh: Number(fd.get("kwh")),
+          item_query: state.lastSearch.classification.query,
+          category: state.lastSearch.classification.category,
+          location_label: state.lastSearch.center?.label || "Local Area",
+          facility_name: f.name,
+          distance_km: f.distance_km,
+          slot_date: fd.get("slot_date"),
+          slot_time: fd.get("slot_time"),
+          estimated_kg: Number(fd.get("estimated_kg") || 1),
+          notes: String(fd.get("notes") || "").trim(),
+          facility_lat: f.lat,
+          facility_lon: f.lon,
+          status: "Booked",
         }),
       });
+      $("#wfBookingCard").classList.add("hidden");
+      state.selectedFacility = null;
       e.target.reset();
-      setDefaultDates();
       await refreshAll(true);
-      showToast("Energy reading added.");
+      showToast(`Slot booked at ${f.name}! Code: ${res.booking_code}`);
     } catch (err) {
       showToast(err.message, true);
     }
@@ -405,10 +739,59 @@ function wireEvents() {
       } catch (err) {
         showToast(err.message, true);
       }
+    } else if (e.target.classList.contains("wf-status-select")) {
+      const id = e.target.dataset.id;
+      try {
+        await api(`/api/waste-finder/logs/${id}`, {
+          method: "PATCH",
+          body: JSON.stringify({ status: e.target.value }),
+        });
+        await refreshAll(true);
+        showToast("Drop-off status updated.");
+      } catch (err) {
+        showToast(err.message, true);
+      }
     }
   });
 
   document.addEventListener("click", async (e) => {
+    if (e.target.classList.contains("wf-locate-btn") && state.lastSearch) {
+      const idx = Number(e.target.dataset.idx);
+      const f = state.lastSearch.facilities[idx];
+      if (f && state.wfMap && f.lat != null && f.lon != null) {
+        state.wfMap.setView([f.lat, f.lon], 15, { animate: true });
+        const marker = state.wfMarkers[idx + 1];
+        if (marker) marker.openPopup();
+        $("#wfMap").scrollIntoView({ behavior: "smooth", block: "nearest" });
+      }
+      return;
+    }
+    if (e.target.classList.contains("wf-book-btn") || e.target.classList.contains("wf-popup-book")) {
+      openBookingCard(Number(e.target.dataset.idx));
+      return;
+    }
+    if (e.target.classList.contains("wf-log-btn") && state.lastSearch) {
+      const f = state.lastSearch.facilities[Number(e.target.dataset.idx)];
+      if (!f) return;
+      try {
+        await api("/api/waste-finder/logs", {
+          method: "POST",
+          body: JSON.stringify({
+            item_query: state.lastSearch.classification.query,
+            category: state.lastSearch.classification.category,
+            location_label: state.lastSearch.center?.label || "Local Area",
+            facility_name: f.name,
+            distance_km: f.distance_km,
+            status: "Planned",
+          }),
+        });
+        await refreshAll(true);
+        showToast(`Logged drop-off at ${f.name}.`);
+      } catch (err) {
+        showToast(err.message, true);
+      }
+      return;
+    }
     if (!e.target.classList.contains("del-row")) return;
     const endpoint = e.target.dataset.endpoint;
     try {
@@ -421,7 +804,28 @@ function wireEvents() {
   });
 }
 
+function initScrollReveal() {
+  const els = $$(".reveal-on-scroll");
+  if (!("IntersectionObserver" in window)) {
+    els.forEach((el) => el.classList.add("is-visible"));
+    return;
+  }
+  const io = new IntersectionObserver(
+    (entries) => {
+      entries.forEach((entry) => {
+        if (entry.isIntersecting) {
+          entry.target.classList.add("is-visible");
+          io.unobserve(entry.target);
+        }
+      });
+    },
+    { threshold: 0.08 }
+  );
+  els.forEach((el) => io.observe(el));
+}
+
 setDefaultDates();
 initLiquidGlassFX();
+initScrollReveal();
 wireEvents();
 refreshAll(false).catch((err) => showToast(err.message, true));

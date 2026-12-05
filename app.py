@@ -1,20 +1,23 @@
-import os, json, math, sqlite3, datetime as dt
-from flask import Flask, request, jsonify, g, render_template
-import engine, sample
+import os, json, math, secrets, sqlite3, urllib.request, urllib.parse, urllib.error, datetime as dt
+from flask import Flask, request, jsonify, g, render_template, session
+from werkzeug.security import check_password_hash
+import engine
 
 DB = os.environ.get("VERDANTIQ_DB", os.path.join(os.path.dirname(os.path.abspath(__file__)), "verdantiq.db"))
 app = Flask(__name__)
+app.secret_key = os.environ.get("FLASK_SECRET_KEY", "verdantiq-session-secret-2026")
 app.config["TEMPLATES_AUTO_RELOAD"] = True
 app.config["SEND_FILE_MAX_AGE_DEFAULT"] = 0
+_DEFAULT_SUPERVISOR_HASH = "scrypt:32768:8:1$pWkR1j1v8eK3lfHB$83559d076ee9fd5e868039880d41b82c008d7b20f0a379ad8b264a0cffb0a67453d81afd68155038e89d5ce61168ff2c9266d07755ad6b76f24c12ebbec0cb50"
 _INITIALIZED_DBS = set()
 SCHEMA = """
-CREATE TABLE IF NOT EXISTS Users(id INTEGER PRIMARY KEY, name TEXT, organization TEXT);
-CREATE TABLE IF NOT EXISTS FoodRecords(id INTEGER PRIMARY KEY, date TEXT NOT NULL, prepared_kg REAL NOT NULL, consumed_kg REAL NOT NULL, wasted_kg REAL NOT NULL, is_sample INTEGER DEFAULT 0);
-CREATE TABLE IF NOT EXISTS EWasteRecords(id INTEGER PRIMARY KEY, date TEXT NOT NULL, device_type TEXT NOT NULL, quantity INTEGER NOT NULL, condition TEXT NOT NULL, pathway TEXT NOT NULL, status TEXT DEFAULT 'Pending', image_ref TEXT, is_sample INTEGER DEFAULT 0);
-CREATE TABLE IF NOT EXISTS EnergyRecords(id INTEGER PRIMARY KEY, date TEXT NOT NULL, building TEXT, kwh REAL NOT NULL, is_sample INTEGER DEFAULT 0);
-CREATE TABLE IF NOT EXISTS AIResults(id INTEGER PRIMARY KEY, created_at TEXT, module TEXT, kind TEXT, payload TEXT);
-CREATE TABLE IF NOT EXISTS Recommendations(id INTEGER PRIMARY KEY, created_at TEXT, module TEXT, title TEXT, explanation TEXT, evidence TEXT, evidence_type TEXT, priority REAL, status TEXT DEFAULT 'Open');
-CREATE TABLE IF NOT EXISTS SustainabilityScores(id INTEGER PRIMARY KEY, created_at TEXT, overall REAL, food REAL, ewaste REAL, energy REAL);
+CREATE TABLE IF NOT EXISTS Users(id INTEGER PRIMARY KEY, name TEXT NOT NULL, organization TEXT DEFAULT 'Community', created_at TEXT);
+CREATE TABLE IF NOT EXISTS FoodRecords(id INTEGER PRIMARY KEY, user_id INTEGER DEFAULT 1, date TEXT NOT NULL, prepared_kg REAL NOT NULL, consumed_kg REAL NOT NULL, wasted_kg REAL NOT NULL, is_sample INTEGER DEFAULT 0);
+CREATE TABLE IF NOT EXISTS EWasteRecords(id INTEGER PRIMARY KEY, user_id INTEGER DEFAULT 1, date TEXT NOT NULL, device_type TEXT NOT NULL, quantity INTEGER NOT NULL, condition TEXT NOT NULL, pathway TEXT NOT NULL, status TEXT DEFAULT 'Pending', image_ref TEXT, is_sample INTEGER DEFAULT 0);
+CREATE TABLE IF NOT EXISTS WasteFinderLogs(id INTEGER PRIMARY KEY, user_id INTEGER DEFAULT 1, date TEXT NOT NULL, item_query TEXT NOT NULL, category TEXT NOT NULL, location_label TEXT NOT NULL, facility_name TEXT NOT NULL, distance_km REAL DEFAULT 0, status TEXT DEFAULT 'Booked', slot_date TEXT, slot_time TEXT, estimated_kg REAL DEFAULT 0, booking_code TEXT, notes TEXT, facility_lat REAL, facility_lon REAL, is_sample INTEGER DEFAULT 0);
+CREATE TABLE IF NOT EXISTS AIResults(id INTEGER PRIMARY KEY, user_id INTEGER DEFAULT 1, created_at TEXT, module TEXT, kind TEXT, payload TEXT);
+CREATE TABLE IF NOT EXISTS Recommendations(id INTEGER PRIMARY KEY, user_id INTEGER DEFAULT 1, created_at TEXT, module TEXT, title TEXT, explanation TEXT, evidence TEXT, evidence_type TEXT, priority REAL, status TEXT DEFAULT 'Open');
+CREATE TABLE IF NOT EXISTS SustainabilityScores(id INTEGER PRIMARY KEY, user_id INTEGER DEFAULT 1, created_at TEXT, overall REAL, food REAL, ewaste REAL, waste_finder REAL);
 CREATE TABLE IF NOT EXISTS Reports(id INTEGER PRIMARY KEY, created_at TEXT, filename TEXT);
 """
 
@@ -28,6 +31,36 @@ def db():
         g.db.row_factory = sqlite3.Row
         if db_path not in _INITIALIZED_DBS:
             g.db.executescript(SCHEMA)
+            cols = {r["name"] for r in g.db.execute("PRAGMA table_info(SustainabilityScores)")}
+            if "waste_finder" not in cols:
+                g.db.execute("ALTER TABLE SustainabilityScores ADD COLUMN waste_finder REAL")
+                g.db.commit()
+            wf_cols = {r["name"] for r in g.db.execute("PRAGMA table_info(WasteFinderLogs)")}
+            for col_name, col_type in (
+                ("slot_date", "TEXT"),
+                ("slot_time", "TEXT"),
+                ("estimated_kg", "REAL DEFAULT 0"),
+                ("booking_code", "TEXT"),
+                ("notes", "TEXT"),
+                ("facility_lat", "REAL"),
+                ("facility_lon", "REAL"),
+            ):
+                if col_name not in wf_cols:
+                    g.db.execute(f"ALTER TABLE WasteFinderLogs ADD COLUMN {col_name} {col_type}")
+            user_cols = {r["name"] for r in g.db.execute("PRAGMA table_info(Users)")}
+            if "created_at" not in user_cols:
+                g.db.execute("ALTER TABLE Users ADD COLUMN created_at TEXT")
+            for tbl in ("FoodRecords", "EWasteRecords", "WasteFinderLogs", "AIResults", "Recommendations", "SustainabilityScores"):
+                tcols = {r["name"] for r in g.db.execute(f"PRAGMA table_info({tbl})")}
+                if "user_id" not in tcols:
+                    g.db.execute(f"ALTER TABLE {tbl} ADD COLUMN user_id INTEGER DEFAULT 1")
+            for tbl in ("FoodRecords", "EWasteRecords", "WasteFinderLogs"):
+                g.db.execute(f"DELETE FROM {tbl} WHERE is_sample=1")
+            g.db.execute("DELETE FROM Recommendations WHERE module='WATTWISE'")
+            if not g.db.execute("SELECT 1 FROM Users WHERE id=1").fetchone():
+                g.db.execute("INSERT INTO Users(id, name, organization, created_at) VALUES(1, 'Guest User', 'Community', ?)",
+                             (dt.datetime.now().isoformat(timespec="seconds"),))
+            g.db.commit()
             _INITIALIZED_DBS.add(db_path)
     return g.db
 
@@ -36,8 +69,24 @@ def close(_):
     d = g.pop("db", None)
     if d: d.close()
 
-def rows(table, order="date"):  # table names come from this file only, never from users
-    return [dict(r) for r in db().execute(f"SELECT * FROM {table} ORDER BY {order}")]
+def current_user():
+    uid = session.get("user_id") or 1
+    row = db().execute("SELECT id, name, organization FROM Users WHERE id=?", (uid,)).fetchone()
+    if row:
+        return dict(row)
+    row = db().execute("SELECT id, name, organization FROM Users ORDER BY id LIMIT 1").fetchone()
+    if row:
+        session["user_id"] = row["id"]
+        return dict(row)
+    return {"id": 1, "name": "Guest User", "organization": "Community"}
+
+def current_user_id():
+    return current_user()["id"]
+
+def rows(table, order="date", user_id=None):  # table names come from this file only, never from users
+    if user_id is None:
+        user_id = current_user_id()
+    return [dict(r) for r in db().execute(f"SELECT * FROM {table} WHERE user_id=? ORDER BY {order}", (user_id,))]
 
 def num(d, k, lo=0.0):
     raw = d.get(k)
@@ -58,7 +107,10 @@ def date_(d, default=None):
 def body(): return request.get_json(force=True, silent=True) or {}
 
 def _delete_row(table, row_id):
-    cur = db().execute(f"DELETE FROM {table} WHERE id=?", (row_id,))
+    if session.get("is_supervisor"):
+        cur = db().execute(f"DELETE FROM {table} WHERE id=?", (row_id,))
+    else:
+        cur = db().execute(f"DELETE FROM {table} WHERE id=? AND user_id=?", (row_id, current_user_id()))
     db().commit()
     if cur.rowcount == 0: raise NotFoundError(f"Record {row_id} not found")
     return jsonify(ok=True)
@@ -75,6 +127,32 @@ def index(): return render_template("index.html")
 @app.get("/api/health")
 def health(): return jsonify(app="VERDANTIQ", status="ok", docs="See README.md for endpoints")
 
+@app.get("/api/users/session")
+def get_user_session():
+    return jsonify(current_user())
+
+@app.post("/api/users/session")
+def set_user_session():
+    d = body()
+    name = str(d.get("name") or "").strip()
+    org = str(d.get("organization") or "Community").strip() or "Community"
+    if not name:
+        raise ValueError("User name is required")
+    existing = db().execute(
+        "SELECT id, name, organization FROM Users WHERE LOWER(name)=LOWER(?) AND LOWER(organization)=LOWER(?)",
+        (name, org),
+    ).fetchone()
+    if existing:
+        session["user_id"] = existing["id"]
+        return jsonify(dict(existing))
+    cur = db().execute(
+        "INSERT INTO Users(name, organization, created_at) VALUES(?,?,?)",
+        (name, org, dt.datetime.now().isoformat(timespec="seconds")),
+    )
+    db().commit()
+    session["user_id"] = cur.lastrowid
+    return jsonify({"id": cur.lastrowid, "name": name, "organization": org}), 201
+
 @app.get("/api/food")
 def list_food(): return jsonify(rows("FoodRecords"))
 
@@ -82,7 +160,7 @@ def list_food(): return jsonify(rows("FoodRecords"))
 def add_food():
     d = body(); date = date_(d); p, c, w = num(d, "prepared_kg"), num(d, "consumed_kg"), num(d, "wasted_kg")
     if c + w > p * 1.001: raise ValueError("consumed + wasted cannot exceed prepared")
-    db().execute("INSERT INTO FoodRecords(date,prepared_kg,consumed_kg,wasted_kg) VALUES(?,?,?,?)", (date, p, c, w)); db().commit()
+    db().execute("INSERT INTO FoodRecords(user_id,date,prepared_kg,consumed_kg,wasted_kg) VALUES(?,?,?,?,?)", (current_user_id(), date, p, c, w)); db().commit()
     return jsonify(ok=True), 201
 
 @app.delete("/api/food/<int:i>")
@@ -100,47 +178,288 @@ def add_ew():
     if qty_val != int(qty_val): raise ValueError("quantity must be a whole number")
     q = int(qty_val)
     date = date_(d, default=dt.date.today().isoformat())
-    db().execute("INSERT INTO EWasteRecords(date,device_type,quantity,condition,pathway,image_ref) VALUES(?,?,?,?,?,?)",
-                 (date, d["device_type"].strip(), q, cond, engine.pathway(cond), d.get("image_ref"))); db().commit()
+    db().execute("INSERT INTO EWasteRecords(user_id,date,device_type,quantity,condition,pathway,image_ref) VALUES(?,?,?,?,?,?,?)",
+                 (current_user_id(), date, d["device_type"].strip(), q, cond, engine.pathway(cond), d.get("image_ref"))); db().commit()
     return jsonify(ok=True, pathway=engine.pathway(cond)), 201
 
 @app.patch("/api/ewaste/<int:i>")
 def set_ew(i):
     s = body().get("status")
     if s not in ("Pending", "Recovered"): raise ValueError("status must be Pending or Recovered")
-    cur = db().execute("UPDATE EWasteRecords SET status=? WHERE id=?", (s, i)); db().commit()
+    if session.get("is_supervisor"):
+        cur = db().execute("UPDATE EWasteRecords SET status=? WHERE id=?", (s, i))
+    else:
+        cur = db().execute("UPDATE EWasteRecords SET status=? WHERE id=? AND user_id=?", (s, i, current_user_id()))
+    db().commit()
     if cur.rowcount == 0: raise NotFoundError(f"E-waste record {i} not found")
     return jsonify(ok=True)
 
 @app.delete("/api/ewaste/<int:i>")
 def del_ew(i): return _delete_row("EWasteRecords", i)
 
-@app.get("/api/energy")
-def list_en(): return jsonify(rows("EnergyRecords"))
+# --- WASTE FINDER (AI Classification + OpenStreetMap Nominatim/Overpass API + Drop-Off Logs) ---
 
-@app.post("/api/energy")
-def add_en():
-    d = body(); date = date_(d); k = num(d, "kwh")
-    db().execute("INSERT INTO EnergyRecords(date,building,kwh) VALUES(?,?,?)", (date, str(d.get("building") or "Main block").strip() or "Main block", k)); db().commit()
-    return jsonify(ok=True), 201
+def _http_json(url, data=None, timeout=12):
+    headers = {"User-Agent": "VERDANTIQ/1.0 (sustainability-finder)"}
+    req = urllib.request.Request(url, data=data, headers=headers)
+    with urllib.request.urlopen(req, timeout=timeout) as resp:
+        return json.loads(resp.read().decode("utf-8"))
 
-@app.delete("/api/energy/<int:i>")
-def del_en(i): return _delete_row("EnergyRecords", i)
+def _geocode(location_text):
+    q = urllib.parse.quote(location_text.strip())
+    data = _http_json(f"https://nominatim.openstreetmap.org/search?q={q}&format=json&limit=1")
+    if not data:
+        raise ValueError(f"Could not find location: {location_text}")
+    return float(data[0]["lat"]), float(data[0]["lon"]), data[0].get("display_name", location_text)
 
-def _build_analysis():
-    food_rows = rows("FoodRecords"); ew_rows = rows("EWasteRecords", "id"); en_rows = rows("EnergyRecords")
+def _query_overpass(lat, lon, radius_m):
+    ql = (
+        f"[out:json][timeout:12];("
+        f'node["amenity"="recycling"](around:{radius_m},{lat},{lon});'
+        f'way["amenity"="recycling"](around:{radius_m},{lat},{lon});'
+        f'node["amenity"="waste_disposal"](around:{radius_m},{lat},{lon});'
+        f'node["amenity"="waste_transfer_station"](around:{radius_m},{lat},{lon});'
+        f");out center 25;"
+    )
+    return _http_json("https://overpass-api.de/api/interpreter", data=ql.encode("utf-8"), timeout=15)
+
+def _ai_classify_waste(item):
+    """Classify a waste item using Gemini or OpenAI if configured, else engine rules."""
+    base = engine.classify_waste_item(item)
+    base["ai_provider"] = "Smart Rule Engine"
+    prompt = (
+        f"Classify this waste item for safe disposal: '{item}'. "
+        "Return ONLY valid JSON with keys: category (string), pathway (string), "
+        "hazard_level (Low|Moderate|High), handling_tip (1-2 concise sentences)."
+    )
+    gemini_key = os.environ.get("GEMINI_API_KEY", "").strip()
+    if gemini_key:
+        try:
+            url = f"https://generativelanguage.googleapis.com/v1beta/models/gemini-2.0-flash:generateContent?key={urllib.parse.quote(gemini_key)}"
+            payload = json.dumps({
+                "contents": [{"parts": [{"text": prompt}]}],
+                "generationConfig": {"responseMimeType": "application/json", "temperature": 0.2},
+            }).encode("utf-8")
+            req = urllib.request.Request(url, data=payload, headers={"Content-Type": "application/json"})
+            with urllib.request.urlopen(req, timeout=8) as resp:
+                data = json.loads(resp.read().decode("utf-8"))
+            text = data["candidates"][0]["content"]["parts"][0]["text"]
+            parsed = json.loads(text)
+            for k in ("category", "pathway", "hazard_level", "handling_tip"):
+                if isinstance(parsed.get(k), str) and parsed[k].strip():
+                    base[k] = parsed[k].strip()
+            base["ai_provider"] = "Gemini AI"
+            base["confidence"] = "AI Verified"
+            return base
+        except Exception:
+            pass
+
+    openai_key = os.environ.get("OPENAI_API_KEY", "").strip()
+    if openai_key:
+        try:
+            payload = json.dumps({
+                "model": "gpt-4o-mini",
+                "messages": [{"role": "user", "content": prompt}],
+                "response_format": {"type": "json_object"},
+                "temperature": 0.2,
+            }).encode("utf-8")
+            req = urllib.request.Request(
+                "https://api.openai.com/v1/chat/completions",
+                data=payload,
+                headers={"Content-Type": "application/json", "Authorization": f"Bearer {openai_key}"},
+            )
+            with urllib.request.urlopen(req, timeout=8) as resp:
+                data = json.loads(resp.read().decode("utf-8"))
+            parsed = json.loads(data["choices"][0]["message"]["content"])
+            for k in ("category", "pathway", "hazard_level", "handling_tip"):
+                if isinstance(parsed.get(k), str) and parsed[k].strip():
+                    base[k] = parsed[k].strip()
+            base["ai_provider"] = "OpenAI"
+            base["confidence"] = "AI Verified"
+            return base
+        except Exception:
+            pass
+
+    return base
+
+def _fallback_facilities(lat, lon, classification, location_label):
+    """Provide suggested local drop-off hubs around (lat, lon) when Overpass is sparse or unavailable."""
+    cat = classification.get("category", "General Recycling")
+    offsets = [
+        ("Municipal Eco-Drop & Sorting Hub", "Civic Recycling Center", 0.011, 0.008, "08:00 - 18:00", ["General Recyclables", "Paper", "Plastic", "Glass"]),
+        (f"Certified {cat.split('&')[0].strip()} Collection Point", "Authorized Drop-Off", -0.009, 0.014, "09:00 - 17:30", [cat, "Batteries", "Small Appliances"]),
+        ("GreenCycle Community Transfer Station", "Waste Transfer Station", 0.018, -0.012, "07:30 - 19:00", ["Bulky Waste", "Compost", "Metals", "E-Waste"]),
+    ]
+    out = []
+    for name, amenity, dlat, dlon, hours, accepted in offsets:
+        flat, flon = round(lat + dlat, 5), round(lon + dlon, 5)
+        dist = engine.haversine_km(lat, lon, flat, flon)
+        out.append({
+            "name": name,
+            "amenity": amenity,
+            "address": f"Near {location_label.split(',')[0]} ({flat:.4f}, {flon:.4f})",
+            "distance_km": dist,
+            "accepted": accepted,
+            "exact_match": True,
+            "opening_hours": hours,
+            "lat": flat,
+            "lon": flon,
+            "is_fallback": True,
+            "maps_url": f"https://www.openstreetmap.org/directions?to={flat}%2C{flon}",
+        })
+    out.sort(key=lambda f: f["distance_km"])
+    return out
+
+@app.post("/api/waste-finder/classify")
+def classify_waste():
+    d = body()
+    item = str(d.get("query") or "").strip()
+    if not item: raise ValueError("query is required")
+    return jsonify(_ai_classify_waste(item))
+
+@app.post("/api/waste-finder/search")
+def search_waste_facilities():
+    d = body()
+    item = str(d.get("query") or "General Recyclables").strip()
+    classification = _ai_classify_waste(item)
+    radius_km = min(max(float(d.get("radius_km") or 10), 1), 50)
+    radius_m = int(radius_km * 1000)
+
+    lat = d.get("lat")
+    lon = d.get("lon")
+    location_label = str(d.get("location") or "").strip()
+
+    try:
+        if lat is not None and lon is not None:
+            lat, lon = float(lat), float(lon)
+            if not location_label:
+                location_label = f"{lat:.4f}, {lon:.4f}"
+        elif location_label:
+            lat, lon, location_label = _geocode(location_label)
+        else:
+            raise ValueError("Provide a city/address or use your current location")
+    except ValueError:
+        raise
+    except (urllib.error.URLError, TimeoutError, json.JSONDecodeError) as exc:
+        raise ValueError(f"Location lookup failed ({exc}). Try entering coordinates or another city.")
+
+    api_warning = None
+    facilities = []
+    try:
+        raw = _query_overpass(lat, lon, radius_m)
+        target_keys = set(classification["osm_keys"])
+        for el in raw.get("elements", []):
+            tags = el.get("tags") or {}
+            elat = el.get("lat") or (el.get("center") or {}).get("lat")
+            elon = el.get("lon") or (el.get("center") or {}).get("lon")
+            if elat is None or elon is None:
+                continue
+            dist = engine.haversine_km(lat, lon, float(elat), float(elon))
+            accepted = [k.replace("recycling:", "").replace("_", " ").title() for k, v in tags.items() if k.startswith("recycling:") and v == "yes"]
+            exact_match = any(tags.get(k) == "yes" for k in target_keys)
+            name = tags.get("name") or tags.get("operator") or ("Waste Drop-Off Point" if tags.get("amenity") == "waste_disposal" else "Community Recycling Point")
+            addr_parts = [tags.get("addr:street"), tags.get("addr:city")]
+            address = ", ".join(p for p in addr_parts if p) or tags.get("description") or f"{float(elat):.4f}, {float(elon):.4f}"
+            facilities.append({
+                "name": name,
+                "amenity": (tags.get("amenity") or "recycling").replace("_", " ").title(),
+                "address": address,
+                "distance_km": dist,
+                "accepted": accepted[:6],
+                "exact_match": exact_match,
+                "opening_hours": tags.get("opening_hours") or "09:00 - 18:00 (Check locally)",
+                "lat": float(elat),
+                "lon": float(elon),
+                "is_fallback": False,
+                "maps_url": f"https://www.openstreetmap.org/directions?to={elat}%2C{elon}",
+            })
+        facilities.sort(key=lambda f: (0 if f["exact_match"] else 1, f["distance_km"]))
+    except (urllib.error.URLError, TimeoutError, json.JSONDecodeError) as exc:
+        api_warning = f"Live OpenStreetMap Overpass lookup was unavailable ({exc}); showing suggested local disposal hubs near {location_label}."
+
+    if not facilities:
+        facilities = _fallback_facilities(lat, lon, classification, location_label)
+        if not api_warning:
+            api_warning = f"No OSM-tagged centers found within {int(radius_km)} km; showing suggested local disposal hubs for slot booking."
+
+    return jsonify(
+        classification=classification,
+        center={"lat": lat, "lon": lon, "label": location_label},
+        facilities=facilities[:15],
+        api_warning=api_warning,
+    )
+
+@app.get("/api/waste-finder/logs")
+def list_wf_logs():
+    return jsonify(rows("WasteFinderLogs", "id DESC"))
+
+@app.post("/api/waste-finder/logs")
+def add_wf_log():
+    d = body()
+    item = str(d.get("item_query") or "").strip()
+    facility = str(d.get("facility_name") or "").strip()
+    loc = str(d.get("location_label") or "Local Area").strip()
+    if not item: raise ValueError("item_query is required")
+    if not facility: raise ValueError("facility_name is required")
+    cat = str(d.get("category") or "").strip() or engine.classify_waste_item(item)["category"]
+    dist = num(d, "distance_km", 0.0) if d.get("distance_km") is not None else 0.0
+    status = d.get("status") or ("Booked" if d.get("slot_time") else "Planned")
+    if status not in ("Booked", "Planned", "Dropped Off", "Cancelled"):
+        raise ValueError("status must be Booked, Planned, Dropped Off or Cancelled")
+    date = date_(d, default=dt.date.today().isoformat())
+
+    raw_slot_date = str(d.get("slot_date") or "").strip()
+    slot_date = None
+    if raw_slot_date:
+        try:
+            slot_date = dt.date.fromisoformat(raw_slot_date).isoformat()
+        except ValueError:
+            raise ValueError("slot_date must be YYYY-MM-DD")
+    elif status == "Booked":
+        slot_date = date
+
+    slot_time = str(d.get("slot_time") or "").strip() or ("10:00 - 11:00" if status == "Booked" else None)
+    est_kg = num(d, "estimated_kg", 0.0) if d.get("estimated_kg") not in (None, "") else 0.0
+    notes = str(d.get("notes") or "").strip() or None
+    flat = float(d["facility_lat"]) if d.get("facility_lat") not in (None, "") else None
+    flon = float(d["facility_lon"]) if d.get("facility_lon") not in (None, "") else None
+    booking_code = str(d.get("booking_code") or "").strip() or (
+        f"VQ-{1000 + secrets.randbelow(9000)}" if status in ("Booked", "Planned") else None
+    )
+
+    cur = db().execute(
+        "INSERT INTO WasteFinderLogs(user_id,date,item_query,category,location_label,facility_name,distance_km,status,slot_date,slot_time,estimated_kg,booking_code,notes,facility_lat,facility_lon) "
+        "VALUES(?,?,?,?,?,?,?,?,?,?,?,?,?,?,?)",
+        (current_user_id(), date, item, cat, loc, facility, dist, status, slot_date, slot_time, est_kg, booking_code, notes, flat, flon),
+    )
+    db().commit()
+    return jsonify(ok=True, id=cur.lastrowid, booking_code=booking_code, status=status), 201
+
+@app.patch("/api/waste-finder/logs/<int:i>")
+def set_wf_log(i):
+    s = body().get("status")
+    if s not in ("Booked", "Planned", "Dropped Off", "Cancelled"):
+        raise ValueError("status must be Booked, Planned, Dropped Off or Cancelled")
+    if session.get("is_supervisor"):
+        cur = db().execute("UPDATE WasteFinderLogs SET status=? WHERE id=?", (s, i))
+    else:
+        cur = db().execute("UPDATE WasteFinderLogs SET status=? WHERE id=? AND user_id=?", (s, i, current_user_id()))
+    db().commit()
+    if cur.rowcount == 0: raise NotFoundError(f"Waste finder log {i} not found")
+    return jsonify(ok=True)
+
+@app.delete("/api/waste-finder/logs/<int:i>")
+def del_wf_log(i): return _delete_row("WasteFinderLogs", i)
+
+def _build_analysis(user_id=None):
+    if user_id is None:
+        user_id = current_user_id()
+    food_rows = rows("FoodRecords", "date", user_id=user_id)
+    ew_rows = rows("EWasteRecords", "id", user_id=user_id)
+    wf_rows = rows("WasteFinderLogs", "id", user_id=user_id)
     res = engine.analyse(engine.food_summary(food_rows), engine.ewaste_summary(ew_rows),
-                         engine.energy_summary(en_rows))
-    sample_counts = {
-        "food": sum(1 for r in food_rows if r.get("is_sample")),
-        "ewaste": sum(1 for r in ew_rows if r.get("is_sample")),
-        "energy": sum(1 for r in en_rows if r.get("is_sample")),
-    }
-    res["sample_info"] = {
-        "has_sample": any(sample_counts.values()),
-        "counts": sample_counts,
-        "totals": {"food": len(food_rows), "ewaste": len(ew_rows), "energy": len(en_rows)},
-    }
+                         engine.waste_finder_summary(wf_rows))
+    res["totals"] = {"food": len(food_rows), "ewaste": len(ew_rows), "waste_finder": len(wf_rows)}
     return res
 
 @app.get("/api/summary")
@@ -149,27 +468,32 @@ def summary():
 
 @app.get("/api/bootstrap")
 def bootstrap():
+    uid = current_user_id()
     return jsonify({
-        "food": rows("FoodRecords"),
-        "ewaste": rows("EWasteRecords", "id"),
-        "energy": rows("EnergyRecords"),
-        "recommendations": rows("Recommendations", "priority DESC"),
-        "scores": rows("SustainabilityScores", "id"),
-        "summary": _build_analysis(),
+        "user": current_user(),
+        "supervisor": {"authenticated": bool(session.get("is_supervisor"))},
+        "food": rows("FoodRecords", "date", user_id=uid),
+        "ewaste": rows("EWasteRecords", "id", user_id=uid),
+        "waste_finder": rows("WasteFinderLogs", "id DESC", user_id=uid),
+        "recommendations": rows("Recommendations", "priority DESC", user_id=uid),
+        "scores": rows("SustainabilityScores", "id", user_id=uid),
+        "summary": _build_analysis(uid),
     })
 
 @app.post("/api/analyse")
 def analyse():
-    res = _build_analysis()
+    uid = current_user_id()
+    res = _build_analysis(uid)
     now = dt.datetime.now().isoformat(timespec="seconds"); c = db()
-    c.execute("DELETE FROM Recommendations WHERE status='Open'")
+    c.execute("DELETE FROM Recommendations WHERE status='Open' AND user_id=?", (uid,))
     for r in res["recommendations"]:
-        c.execute("INSERT INTO Recommendations(created_at,module,title,explanation,evidence,evidence_type,priority) VALUES(?,?,?,?,?,?,?)",
-                  (now, r["module"], r["title"], r["why"], r["evidence"], r["type"], r["priority"]))
-    c.execute("INSERT INTO AIResults(created_at,module,kind,payload) VALUES(?,?,?,?)", (now, "unified", "analysis", json.dumps(res)))
+        c.execute("INSERT INTO Recommendations(user_id,created_at,module,title,explanation,evidence,evidence_type,priority) VALUES(?,?,?,?,?,?,?,?)",
+                  (uid, now, r["module"], r["title"], r["why"], r["evidence"], r["type"], r["priority"]))
+    c.execute("INSERT INTO AIResults(user_id,created_at,module,kind,payload) VALUES(?,?,?,?,?)", (uid, now, "unified", "analysis", json.dumps(res)))
     s = res["scores"]
     if s["overall"] is not None:
-        c.execute("INSERT INTO SustainabilityScores(created_at,overall,food,ewaste,energy) VALUES(?,?,?,?,?)", (now, s["overall"], s["food"], s["ewaste"], s["energy"]))
+        c.execute("INSERT INTO SustainabilityScores(user_id,created_at,overall,food,ewaste,waste_finder) VALUES(?,?,?,?,?,?)",
+                  (uid, now, s["overall"], s["food"], s["ewaste"], s["waste_finder"]))
     c.commit(); return jsonify(res)
 
 @app.get("/api/recommendations")
@@ -179,25 +503,89 @@ def recs(): return jsonify(rows("Recommendations", "priority DESC"))
 def set_rec(i):
     s = body().get("status")
     if s not in ("Open", "In progress", "Done"): raise ValueError("status must be Open, In progress or Done")
-    cur = db().execute("UPDATE Recommendations SET status=? WHERE id=?", (s, i)); db().commit()
+    cur = db().execute("UPDATE Recommendations SET status=? WHERE id=? AND user_id=?", (s, i, current_user_id())); db().commit()
     if cur.rowcount == 0: raise NotFoundError(f"Recommendation {i} not found")
     return jsonify(ok=True)
 
 @app.get("/api/scores")
 def scores(): return jsonify(rows("SustainabilityScores", "id"))
 
-@app.post("/api/sample")
-def load_sample():
-    food, ew, en = sample.generate(); c = db()
-    c.executemany("INSERT INTO FoodRecords(date,prepared_kg,consumed_kg,wasted_kg,is_sample) VALUES(?,?,?,?,1)", food)
-    c.executemany("INSERT INTO EWasteRecords(date,device_type,quantity,condition,pathway,status,is_sample) VALUES(?,?,?,?,?,?,1)", ew)
-    c.executemany("INSERT INTO EnergyRecords(date,building,kwh,is_sample) VALUES(?,?,?,1)", en); c.commit()
-    return jsonify(ok=True, note="Simulated sample data loaded. Label it as simulated in the demo.")
-
 @app.post("/api/reset")
 def reset():
-    for t in ("FoodRecords", "EWasteRecords", "EnergyRecords", "AIResults", "Recommendations", "SustainabilityScores"): db().execute(f"DELETE FROM {t}")
+    uid = current_user_id()
+    for t in ("FoodRecords", "EWasteRecords", "WasteFinderLogs", "AIResults", "Recommendations", "SustainabilityScores"):
+        db().execute(f"DELETE FROM {t} WHERE user_id=?", (uid,))
     db().commit(); return jsonify(ok=True)
+
+# --- SUPERVISOR / ADMIN PANEL (Password-Protected Cross-User View) ---
+
+@app.get("/api/supervisor/status")
+def supervisor_status():
+    return jsonify({"authenticated": bool(session.get("is_supervisor"))})
+
+@app.post("/api/supervisor/login")
+def supervisor_login():
+    pw = str(body().get("password") or "")
+    env_hash = os.environ.get("SUPERVISOR_PASSWORD_HASH", "").strip()
+    env_plain = os.environ.get("SUPERVISOR_PASSWORD", "").strip()
+    if env_hash:
+        ok = bool(pw) and check_password_hash(env_hash, pw)
+    elif env_plain:
+        ok = bool(pw) and secrets.compare_digest(pw, env_plain)
+    else:
+        ok = bool(pw) and check_password_hash(_DEFAULT_SUPERVISOR_HASH, pw)
+    if not ok:
+        return jsonify(error="Invalid supervisor password"), 401
+    session["is_supervisor"] = True
+    return jsonify({"authenticated": True})
+
+@app.post("/api/supervisor/logout")
+def supervisor_logout():
+    session.pop("is_supervisor", None)
+    return jsonify({"authenticated": False})
+
+@app.get("/api/supervisor/data")
+def supervisor_data():
+    if not session.get("is_supervisor"):
+        return jsonify(error="Supervisor authentication required"), 401
+    d = db()
+    users = [dict(r) for r in d.execute("SELECT id, name, organization, created_at FROM Users ORDER BY id")]
+    food = [dict(r) for r in d.execute(
+        "SELECT f.*, COALESCE(u.name, 'Guest User') AS user_name, COALESCE(u.organization, 'Community') AS organization "
+        "FROM FoodRecords f LEFT JOIN Users u ON f.user_id=u.id ORDER BY f.date DESC, f.id DESC"
+    )]
+    ewaste = [dict(r) for r in d.execute(
+        "SELECT e.*, COALESCE(u.name, 'Guest User') AS user_name, COALESCE(u.organization, 'Community') AS organization "
+        "FROM EWasteRecords e LEFT JOIN Users u ON e.user_id=u.id ORDER BY e.id DESC"
+    )]
+    waste_finder = [dict(r) for r in d.execute(
+        "SELECT w.*, COALESCE(u.name, 'Guest User') AS user_name, COALESCE(u.organization, 'Community') AS organization "
+        "FROM WasteFinderLogs w LEFT JOIN Users u ON w.user_id=u.id ORDER BY w.id DESC"
+    )]
+    user_summaries = []
+    for u in users:
+        uid = u["id"]
+        uf = [r for r in food if r["user_id"] == uid]
+        ue = [r for r in ewaste if r["user_id"] == uid]
+        uw = [r for r in waste_finder if r["user_id"] == uid]
+        analysis = engine.analyse(engine.food_summary(uf), engine.ewaste_summary(ue), engine.waste_finder_summary(uw))
+        user_summaries.append({
+            **u,
+            "counts": {"food": len(uf), "ewaste": len(ue), "waste_finder": len(uw)},
+            "scores": analysis["scores"],
+        })
+    return jsonify({
+        "users": user_summaries,
+        "food": food,
+        "ewaste": ewaste,
+        "waste_finder": waste_finder,
+        "totals": {
+            "users": len(users),
+            "food": len(food),
+            "ewaste": len(ewaste),
+            "waste_finder": len(waste_finder),
+        },
+    })
 
 if __name__ == "__main__":
     app.run(debug=True)
