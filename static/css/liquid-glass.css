@@ -155,10 +155,10 @@
   opacity: 0.48;
 }
 
-/* Floating Glass Pill Navigation Bar */
+/* Floating Glass Navigation Bar */
 .floating-nav-wrap {
   position: sticky;
-  top: 14px;
+  top: 12px;
   z-index: 30;
   max-width: 1220px;
   margin: 0 auto;
@@ -166,9 +166,18 @@
 }
 
 .floating-nav {
-  border-radius: var(--radius-pill);
+  border-radius: 20px;
   background: var(--glass-bg-nav);
-  padding: 9px 16px;
+  padding: 10px 16px;
+  box-shadow: 0 12px 32px -10px rgba(0, 0, 0, 0.35), var(--shadow-inner);
+}
+
+html[data-theme="light"] .floating-nav {
+  box-shadow: 0 12px 32px -12px rgba(6, 78, 59, 0.10), var(--shadow-inner);
+}
+
+.floating-nav::after {
+  opacity: 0.14;
 }
 
 @media (hover: hover) and (pointer: fine) {
