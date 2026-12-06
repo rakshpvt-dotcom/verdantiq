@@ -812,49 +812,97 @@ function wireEvents() {
     });
   }
 
-  const btnCmpGps = $("#btnCmpGps");
-  if (btnCmpGps) {
-    btnCmpGps.addEventListener("click", () => {
+  function getRobustPosition() {
+    return new Promise((resolve, reject) => {
       if (!navigator.geolocation) {
-        showToast("Geolocation is not supported by your browser.", true);
+        reject(new Error("Geolocation is not supported by this browser."));
         return;
       }
-      $("#cmpGpsStatus").textContent = "Capturing GPS...";
       navigator.geolocation.getCurrentPosition(
-        async (pos) => {
-          const lat = pos.coords.latitude;
-          const lon = pos.coords.longitude;
-          state.cmpGeo = { lat, lon };
-          $("#cmpGpsStatus").textContent = `GPS locked: ${lat.toFixed(4)}, ${lon.toFixed(4)}`;
-          const mapEl = $("#cmpMap");
-          if (mapEl && typeof window.L !== "undefined") {
-            mapEl.classList.remove("hidden");
-            if (!state.cmpMap) {
-              state.cmpMap = window.L.map(mapEl).setView([lat, lon], 15);
-              window.L.tileLayer("https://{s}.tile.openstreetmap.org/{z}/{x}/{y}.png", {
-                attribution: "&copy; OpenStreetMap contributors",
-                maxZoom: 19,
-              }).addTo(state.cmpMap);
-            } else {
-              state.cmpMap.setView([lat, lon], 15);
-            }
-            if (state.cmpMarker) state.cmpMap.removeLayer(state.cmpMarker);
-            state.cmpMarker = window.L.marker([lat, lon]).addTo(state.cmpMap).bindPopup("Complaint GPS Location").openPopup();
-            setTimeout(() => state.cmpMap && state.cmpMap.invalidateSize(), 120);
-          }
-          try {
-            const rev = await api(`/api/complaints/reverse-geocode?lat=${lat}&lon=${lon}`);
-            if (rev.address && !$("#cmpAddressInput").value.trim()) {
-              $("#cmpAddressInput").value = rev.address;
-            }
-          } catch {}
-        },
+        resolve,
         (err) => {
-          $("#cmpGpsStatus").textContent = "";
-          showToast(`GPS error: ${err.message}`, true);
+          if (err.code === 1) {
+            reject(new Error("Location permission denied. Allow location access in browser settings or use 'Pin Address on Map'."));
+            return;
+          }
+          navigator.geolocation.getCurrentPosition(resolve, reject, {
+            enableHighAccuracy: false,
+            timeout: 12000,
+            maximumAge: 300000,
+          });
         },
-        { timeout: 10000 }
+        { enableHighAccuracy: true, timeout: 15000, maximumAge: 60000 }
       );
+    });
+  }
+
+  async function setComplaintPin(lat, lon, autoReverse = true) {
+    state.cmpGeo = { lat, lon };
+    $("#cmpGpsStatus").textContent = `GPS locked: ${lat.toFixed(4)}, ${lon.toFixed(4)}`;
+    const mapEl = $("#cmpMap");
+    if (mapEl && typeof window.L !== "undefined") {
+      mapEl.classList.remove("hidden");
+      if (!state.cmpMap) {
+        state.cmpMap = window.L.map(mapEl).setView([lat, lon], 15);
+        window.L.tileLayer("https://{s}.tile.openstreetmap.org/{z}/{x}/{y}.png", {
+          attribution: "&copy; OpenStreetMap contributors",
+          maxZoom: 19,
+        }).addTo(state.cmpMap);
+        state.cmpMap.on("click", (ev) => {
+          setComplaintPin(ev.latlng.lat, ev.latlng.lng, true);
+        });
+      } else {
+        state.cmpMap.setView([lat, lon], 15);
+      }
+      if (state.cmpMarker) state.cmpMap.removeLayer(state.cmpMarker);
+      state.cmpMarker = window.L.marker([lat, lon])
+        .addTo(state.cmpMap)
+        .bindPopup("Complaint GPS Location (click map to adjust)")
+        .openPopup();
+      setTimeout(() => state.cmpMap && state.cmpMap.invalidateSize(), 120);
+    }
+    if (autoReverse) {
+      try {
+        const rev = await api(`/api/complaints/reverse-geocode?lat=${lat}&lon=${lon}`);
+        if (rev.address) $("#cmpAddressInput").value = rev.address;
+      } catch {}
+    }
+  }
+
+  const btnCmpGps = $("#btnCmpGps");
+  if (btnCmpGps) {
+    btnCmpGps.addEventListener("click", async () => {
+      $("#cmpGpsStatus").textContent = "Capturing GPS...";
+      try {
+        const pos = await getRobustPosition();
+        await setComplaintPin(pos.coords.latitude, pos.coords.longitude, true);
+        showToast("GPS location locked!");
+      } catch (err) {
+        $("#cmpGpsStatus").textContent = "GPS unavailable — enter address & click Pin Address on Map";
+        showToast(err.message, true);
+      }
+    });
+  }
+
+  const btnCmpPinAddress = $("#btnCmpPinAddress");
+  if (btnCmpPinAddress) {
+    btnCmpPinAddress.addEventListener("click", async () => {
+      const q = $("#cmpAddressInput")?.value.trim();
+      if (!q) {
+        showToast("Enter a ward, street, or city first, then click Pin Address on Map.", true);
+        $("#cmpAddressInput")?.focus();
+        return;
+      }
+      $("#cmpGpsStatus").textContent = "Pinning address...";
+      try {
+        const res = await api(`/api/complaints/geocode?q=${encodeURIComponent(q)}`);
+        await setComplaintPin(res.lat, res.lon, false);
+        $("#cmpAddressInput").value = res.address;
+        showToast("Address pinned on map! Click anywhere on the map to fine-tune.");
+      } catch (err) {
+        $("#cmpGpsStatus").textContent = "";
+        showToast(err.message, true);
+      }
     });
   }
 
@@ -953,24 +1001,17 @@ function wireEvents() {
     }
   });
 
-  $("#btnUseLocation").addEventListener("click", () => {
-    if (!navigator.geolocation) {
-      showToast("Geolocation is not supported by your browser.", true);
-      return;
-    }
+  $("#btnUseLocation").addEventListener("click", async () => {
     $("#wfGeoStatus").textContent = "Locating...";
-    navigator.geolocation.getCurrentPosition(
-      (pos) => {
-        state.geo = { lat: pos.coords.latitude, lon: pos.coords.longitude };
-        $("#wfGeoStatus").textContent = `GPS: ${state.geo.lat.toFixed(3)}, ${state.geo.lon.toFixed(3)}`;
-        showToast("GPS coordinates ready.");
-      },
-      (err) => {
-        $("#wfGeoStatus").textContent = "";
-        showToast(`Location error: ${err.message}`, true);
-      },
-      { timeout: 10000 }
-    );
+    try {
+      const pos = await getRobustPosition();
+      state.geo = { lat: pos.coords.latitude, lon: pos.coords.longitude };
+      $("#wfGeoStatus").textContent = `GPS: ${state.geo.lat.toFixed(3)}, ${state.geo.lon.toFixed(3)}`;
+      showToast("GPS coordinates ready.");
+    } catch (err) {
+      $("#wfGeoStatus").textContent = "";
+      showToast(err.message, true);
+    }
   });
 
   $("#formWasteFinder").addEventListener("submit", async (e) => {

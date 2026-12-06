@@ -615,6 +615,14 @@ def reverse_geocode_complaint():
     except Exception:
         return jsonify({"address": f"{lat:.5f}, {lon:.5f}", "lat": lat, "lon": lon})
 
+@app.get("/api/complaints/geocode")
+def geocode_complaint():
+    q = str(request.args.get("q") or "").strip()
+    if not q:
+        raise ValueError("Enter a location or landmark to pin")
+    lat, lon, label = _geocode(q)
+    return jsonify({"address": label, "lat": lat, "lon": lon})
+
 @app.get("/api/complaints")
 def list_complaints():
     return jsonify(rows("Complaints", "id DESC"))

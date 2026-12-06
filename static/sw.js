@@ -1,4 +1,4 @@
-const CACHE_NAME = "verdantiq-pwa-v6";
+const CACHE_NAME = "verdantiq-pwa-v7";
 const SHELL_ASSETS = [
   "/",
   "/static/css/tokens.css",
@@ -40,10 +40,23 @@ self.addEventListener("fetch", (event) => {
   if (request.method !== "GET") return;
   const url = new URL(request.url);
 
-  // Network-first for API calls and HTML pages
-  if (url.pathname.startsWith("/api/") || request.mode === "navigate") {
+  // Network-first for API calls, HTML pages, JS, and CSS so deploys update immediately
+  if (
+    url.pathname.startsWith("/api/") ||
+    request.mode === "navigate" ||
+    url.pathname.startsWith("/static/js/") ||
+    url.pathname.startsWith("/static/css/")
+  ) {
     event.respondWith(
-      fetch(request).catch(() => caches.match(request).then((r) => r || caches.match("/")))
+      fetch(request)
+        .then((resp) => {
+          if (resp.ok && url.origin === self.location.origin && !url.pathname.startsWith("/api/")) {
+            const clone = resp.clone();
+            caches.open(CACHE_NAME).then((c) => c.put(request, clone));
+          }
+          return resp;
+        })
+        .catch(() => caches.match(request).then((r) => r || caches.match("/")))
     );
     return;
   }
