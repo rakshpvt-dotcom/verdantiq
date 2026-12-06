@@ -177,3 +177,8 @@ html[data-active-tab="supervisor"] {
   --bg-photo: url("/static/images/bg-sustainability-dark.jpg");
   --bg-scrim: linear-gradient(135deg, rgba(8, 12, 20, 0.72) 0%, rgba(15, 36, 48, 0.56) 50%, rgba(6, 18, 14, 0.74) 100%);
 }
+
+html[data-active-tab="complaints"] {
+  --bg-photo: url("/static/images/hero-wastefinder.jpg");
+  --bg-scrim: linear-gradient(135deg, rgba(14, 10, 8, 0.68) 0%, rgba(16, 48, 36, 0.48) 50%, rgba(45, 24, 10, 0.66) 100%);
+}

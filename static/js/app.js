@@ -12,7 +12,11 @@ const state = {
   food: [],
   ewaste: [],
   waste_finder: [],
+  complaints: [],
   geo: null,
+  cmpGeo: null,
+  cmpMap: null,
+  cmpMarker: null,
   lastSearch: null,
   wfMap: null,
   wfMarkers: [],
@@ -286,6 +290,34 @@ function renderTables() {
         )
         .join("")
     : '<tr><td colspan="8" class="muted">No waste disposal slots booked yet.</td></tr>';
+
+  const cmpBadge = $("#cmpCountBadge");
+  const cmpBody = $("#cmpTableBody");
+  if (cmpBadge && cmpBody) {
+    cmpBadge.textContent = `${state.complaints.length} records`;
+    cmpBody.innerHTML = state.complaints.length
+      ? state.complaints
+          .map(
+            (r) => `
+          <tr>
+            <td class="mono">${esc(r.ref_code)}</td>
+            <td>${r.photo_url ? `<a href="${esc(r.photo_url)}" target="_blank" rel="noopener"><img src="${esc(r.photo_url)}" class="cmp-thumb" alt="Issue photo"></a>` : '<span class="muted small">No photo</span>'}</td>
+            <td><strong>${esc(r.category)}</strong><br><span class="muted small">${esc(r.authority)}</span><br><span class="muted small">${esc(r.description)}</span></td>
+            <td>${esc(r.address || "GPS Only")}${r.lat != null && r.lon != null ? `<br><a class="muted small" href="https://www.google.com/maps?q=${r.lat},${r.lon}" target="_blank" rel="noopener">${Number(r.lat).toFixed(4)}, ${Number(r.lon).toFixed(4)}</a>` : ""}</td>
+            <td>
+              <select class="cmp-status-select" data-id="${r.id}">
+                <option value="Filed" ${r.status === "Filed" ? "selected" : ""}>Filed</option>
+                <option value="Submitted to Portal" ${r.status === "Submitted to Portal" ? "selected" : ""}>Submitted to Portal</option>
+                <option value="In Progress" ${r.status === "In Progress" ? "selected" : ""}>In Progress</option>
+                <option value="Resolved" ${r.status === "Resolved" ? "selected" : ""}>Resolved</option>
+              </select>
+            </td>
+            <td><button class="glass-btn glass-btn-danger glass-btn-xs del-row" data-endpoint="/api/complaints/${r.id}">Delete</button></td>
+          </tr>`
+          )
+          .join("")
+      : '<tr><td colspan="6" class="muted">No complaints filed yet.</td></tr>';
+  }
 }
 
 function renderActiveUser(user) {
@@ -310,6 +342,7 @@ async function refreshAll(runAnalyse = false) {
     state.food = data.food;
     state.ewaste = data.ewaste;
     state.waste_finder = data.waste_finder;
+    state.complaints = data.complaints || [];
     state.recommendations = data.recommendations;
     state.scores = data.scores;
     renderTables();
@@ -324,6 +357,7 @@ async function refreshAll(runAnalyse = false) {
   state.food = data.food;
   state.ewaste = data.ewaste;
   state.waste_finder = data.waste_finder;
+  state.complaints = data.complaints || [];
   state.recommendations = data.recommendations;
   state.scores = data.scores;
   renderTables();
@@ -419,6 +453,35 @@ async function loadSupervisorData() {
         )
         .join("")
     : '<tr><td colspan="6" class="muted">No e-waste records across users yet.</td></tr>';
+
+  const supCmpBadge = $("#supCmpBadge");
+  const supCmpBody = $("#supCmpTableBody");
+  if (supCmpBadge && supCmpBody) {
+    const cmps = data.complaints || [];
+    supCmpBadge.textContent = `${cmps.length} records`;
+    supCmpBody.innerHTML = cmps.length
+      ? cmps
+          .map(
+            (r) => `
+          <tr>
+            <td><strong>${esc(r.user_name)}</strong><br><span class="muted small">${esc(r.organization)}</span></td>
+            <td class="mono">${esc(r.ref_code)}</td>
+            <td>${r.photo_url ? `<a href="${esc(r.photo_url)}" target="_blank" rel="noopener"><img src="${esc(r.photo_url)}" class="cmp-thumb" alt="Issue photo"></a>` : "—"}</td>
+            <td><strong>${esc(r.category)}</strong><br><span class="muted small">${esc(r.authority)}</span></td>
+            <td>${esc(r.address || "GPS")}${r.lat != null && r.lon != null ? `<br><a class="muted small" href="https://www.google.com/maps?q=${r.lat},${r.lon}" target="_blank" rel="noopener">${Number(r.lat).toFixed(4)}, ${Number(r.lon).toFixed(4)}</a>` : ""}</td>
+            <td>
+              <select class="cmp-status-select" data-id="${r.id}">
+                <option value="Filed" ${r.status === "Filed" ? "selected" : ""}>Filed</option>
+                <option value="Submitted to Portal" ${r.status === "Submitted to Portal" ? "selected" : ""}>Submitted to Portal</option>
+                <option value="In Progress" ${r.status === "In Progress" ? "selected" : ""}>In Progress</option>
+                <option value="Resolved" ${r.status === "Resolved" ? "selected" : ""}>Resolved</option>
+              </select>
+            </td>
+          </tr>`
+          )
+          .join("")
+      : '<tr><td colspan="6" class="muted">No civic complaints across users yet.</td></tr>';
+  }
 }
 
 function renderWasteMap(center, facilities) {
@@ -734,6 +797,107 @@ function wireEvents() {
     });
   }
 
+  const cmpPhotoInput = $("#cmpPhotoInput");
+  if (cmpPhotoInput) {
+    cmpPhotoInput.addEventListener("change", () => {
+      const file = cmpPhotoInput.files?.[0];
+      const wrap = $("#cmpPhotoPreviewWrap");
+      const img = $("#cmpPhotoPreview");
+      if (file && wrap && img) {
+        img.src = URL.createObjectURL(file);
+        wrap.classList.remove("hidden");
+      } else if (wrap) {
+        wrap.classList.add("hidden");
+      }
+    });
+  }
+
+  const btnCmpGps = $("#btnCmpGps");
+  if (btnCmpGps) {
+    btnCmpGps.addEventListener("click", () => {
+      if (!navigator.geolocation) {
+        showToast("Geolocation is not supported by your browser.", true);
+        return;
+      }
+      $("#cmpGpsStatus").textContent = "Capturing GPS...";
+      navigator.geolocation.getCurrentPosition(
+        async (pos) => {
+          const lat = pos.coords.latitude;
+          const lon = pos.coords.longitude;
+          state.cmpGeo = { lat, lon };
+          $("#cmpGpsStatus").textContent = `GPS locked: ${lat.toFixed(4)}, ${lon.toFixed(4)}`;
+          const mapEl = $("#cmpMap");
+          if (mapEl && typeof window.L !== "undefined") {
+            mapEl.classList.remove("hidden");
+            if (!state.cmpMap) {
+              state.cmpMap = window.L.map(mapEl).setView([lat, lon], 15);
+              window.L.tileLayer("https://{s}.tile.openstreetmap.org/{z}/{x}/{y}.png", {
+                attribution: "&copy; OpenStreetMap contributors",
+                maxZoom: 19,
+              }).addTo(state.cmpMap);
+            } else {
+              state.cmpMap.setView([lat, lon], 15);
+            }
+            if (state.cmpMarker) state.cmpMap.removeLayer(state.cmpMarker);
+            state.cmpMarker = window.L.marker([lat, lon]).addTo(state.cmpMap).bindPopup("Complaint GPS Location").openPopup();
+            setTimeout(() => state.cmpMap && state.cmpMap.invalidateSize(), 120);
+          }
+          try {
+            const rev = await api(`/api/complaints/reverse-geocode?lat=${lat}&lon=${lon}`);
+            if (rev.address && !$("#cmpAddressInput").value.trim()) {
+              $("#cmpAddressInput").value = rev.address;
+            }
+          } catch {}
+        },
+        (err) => {
+          $("#cmpGpsStatus").textContent = "";
+          showToast(`GPS error: ${err.message}`, true);
+        },
+        { timeout: 10000 }
+      );
+    });
+  }
+
+  const formCmp = $("#formComplaint");
+  if (formCmp) {
+    formCmp.addEventListener("submit", async (e) => {
+      e.preventDefault();
+      const fd = new FormData(e.target);
+      if (state.cmpGeo) {
+        fd.set("lat", String(state.cmpGeo.lat));
+        fd.set("lon", String(state.cmpGeo.lon));
+      }
+      try {
+        const resp = await fetch("/api/complaints", { method: "POST", body: fd });
+        const res = await resp.json();
+        if (!resp.ok) throw new Error(res.error || "Failed to submit complaint");
+        e.target.reset();
+        $("#cmpPhotoPreviewWrap")?.classList.add("hidden");
+        $("#cmpHandoffCard")?.classList.remove("hidden");
+        $("#cmpHandoffRef").textContent = `Reference ID: ${res.ref_code}`;
+        $("#cmpGrievancePreview").textContent = res.grievance_text;
+        await refreshAll(false);
+        showToast(`Complaint ${res.ref_code} logged! Ready for BBMP / Govt. of India filing.`);
+      } catch (err) {
+        showToast(err.message, true);
+      }
+    });
+  }
+
+  const btnCopyGrievance = $("#btnCopyGrievance");
+  if (btnCopyGrievance) {
+    btnCopyGrievance.addEventListener("click", async () => {
+      const txt = $("#cmpGrievancePreview")?.textContent || "";
+      if (!txt) return;
+      try {
+        await navigator.clipboard.writeText(txt);
+        showToast("Grievance text copied! Paste into BBMP Sahaaya or CPGRAMS.");
+      } catch {
+        showToast("Could not copy automatically — select and copy the text above.", true);
+      }
+    });
+  }
+
   $("#btnReset").addEventListener("click", async () => {
     if (!window.confirm("Clear all Food, E-Cycle, Waste Finder, Recommendations, and Score records?")) return;
     try {
@@ -951,6 +1115,19 @@ function wireEvents() {
         });
         await refreshAll(true);
         showToast("Drop-off status updated.");
+      } catch (err) {
+        showToast(err.message, true);
+      }
+    } else if (e.target.classList.contains("cmp-status-select")) {
+      const id = e.target.dataset.id;
+      try {
+        await api(`/api/complaints/${id}`, {
+          method: "PATCH",
+          body: JSON.stringify({ status: e.target.value }),
+        });
+        await refreshAll(false);
+        if (state.supervisorUnlocked) loadSupervisorData().catch(() => {});
+        showToast("Complaint status updated.");
       } catch (err) {
         showToast(err.message, true);
       }

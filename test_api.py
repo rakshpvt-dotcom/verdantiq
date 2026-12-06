@@ -1,4 +1,4 @@
-import os, tempfile
+import os, io, tempfile
 os.environ["VERDANTIQ_DB"] = os.path.join(tempfile.mkdtemp(), "t.db")
 from app import app
 c = app.test_client()
@@ -84,6 +84,21 @@ def test_flow():
     u2 = c.post("/api/users/register", json={"name": "Bob", "email": "bob@gmail.com", "organization": "Campus B", "password": "bobpass123"}).get_json()
     assert u2["name"] == "Bob"
     assert len(c.get("/api/food").get_json()) == 0
+
+    cmp_res = c.post("/api/complaints", data={
+        "category": "Garbage / Illegal Dumping",
+        "authority": "BBMP & Govt. of India",
+        "description": "Overflowing waste near Indiranagar 100ft Road",
+        "address": "Indiranagar, Bengaluru",
+        "lat": "12.9784",
+        "lon": "77.6408",
+        "photo": (io.BytesIO(b"\x89PNG\r\n\x1a\nfakeimg"), "dump.png"),
+    }, content_type="multipart/form-data")
+    assert cmp_res.status_code == 201
+    cmp_json = cmp_res.get_json()
+    assert cmp_json["ref_code"].startswith("CMP-") and cmp_json["photo_url"].endswith(".png")
+    assert "bbmp" in cmp_json["portals"] and "cpgrams" in cmp_json["portals"]
+    assert c.patch(f"/api/complaints/{cmp_json['id']}", json={"status": "Submitted to Portal"}).status_code == 200
 
     assert c.post("/api/supervisor/login", json={"email": "supervisor@gmail.com", "password": "verdantiq-admin"}).status_code == 200
     assert c.post("/api/supervisor/reset-password", json={

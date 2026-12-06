@@ -19,6 +19,7 @@ CREATE TABLE IF NOT EXISTS WasteFinderLogs(id INTEGER PRIMARY KEY, user_id INTEG
 CREATE TABLE IF NOT EXISTS AIResults(id INTEGER PRIMARY KEY, user_id INTEGER DEFAULT 1, created_at TEXT, module TEXT, kind TEXT, payload TEXT);
 CREATE TABLE IF NOT EXISTS Recommendations(id INTEGER PRIMARY KEY, user_id INTEGER DEFAULT 1, created_at TEXT, module TEXT, title TEXT, explanation TEXT, evidence TEXT, evidence_type TEXT, priority REAL, status TEXT DEFAULT 'Open');
 CREATE TABLE IF NOT EXISTS SustainabilityScores(id INTEGER PRIMARY KEY, user_id INTEGER DEFAULT 1, created_at TEXT, overall REAL, food REAL, ewaste REAL, waste_finder REAL);
+CREATE TABLE IF NOT EXISTS Complaints(id INTEGER PRIMARY KEY, user_id INTEGER DEFAULT 1, ref_code TEXT NOT NULL, created_at TEXT NOT NULL, category TEXT NOT NULL, authority TEXT NOT NULL, description TEXT NOT NULL, address TEXT, lat REAL, lon REAL, photo_url TEXT, status TEXT DEFAULT 'Filed');
 CREATE TABLE IF NOT EXISTS Reports(id INTEGER PRIMARY KEY, created_at TEXT, filename TEXT);
 """
 
@@ -555,6 +556,7 @@ def bootstrap():
         "waste_finder": rows("WasteFinderLogs", "id DESC", user_id=uid),
         "recommendations": rows("Recommendations", "priority DESC", user_id=uid),
         "scores": rows("SustainabilityScores", "id", user_id=uid),
+        "complaints": rows("Complaints", "id DESC", user_id=uid),
         "summary": _build_analysis(uid),
     })
 
@@ -591,9 +593,109 @@ def scores(): return jsonify(rows("SustainabilityScores", "id"))
 @app.post("/api/reset")
 def reset():
     uid = current_user_id()
-    for t in ("FoodRecords", "EWasteRecords", "WasteFinderLogs", "AIResults", "Recommendations", "SustainabilityScores"):
+    for t in ("FoodRecords", "EWasteRecords", "WasteFinderLogs", "AIResults", "Recommendations", "SustainabilityScores", "Complaints"):
         db().execute(f"DELETE FROM {t} WHERE user_id=?", (uid,))
     db().commit(); return jsonify(ok=True)
+
+# --- CIVIC COMPLAINTS (Photo + GPS + BBMP Karnataka & Govt of India Handoff) ---
+
+_ALLOWED_PHOTO_EXTS = {".jpg", ".jpeg", ".png", ".webp"}
+_COMPLAINT_UPLOAD_DIR = os.path.join(os.path.dirname(os.path.abspath(__file__)), "static", "uploads", "complaints")
+
+@app.get("/api/complaints/reverse-geocode")
+def reverse_geocode_complaint():
+    lat = num(request.args, "lat", -90.0)
+    lon = num(request.args, "lon", -180.0)
+    if lat > 90.0 or lon > 180.0:
+        raise ValueError("Invalid coordinates")
+    try:
+        data = _http_json(f"https://nominatim.openstreetmap.org/reverse?format=json&lat={lat}&lon={lon}", timeout=8)
+        addr = data.get("display_name") or f"{lat:.5f}, {lon:.5f}"
+        return jsonify({"address": addr, "lat": lat, "lon": lon})
+    except Exception:
+        return jsonify({"address": f"{lat:.5f}, {lon:.5f}", "lat": lat, "lon": lon})
+
+@app.get("/api/complaints")
+def list_complaints():
+    return jsonify(rows("Complaints", "id DESC"))
+
+@app.post("/api/complaints")
+def add_complaint():
+    if request.content_type and "multipart/form-data" in request.content_type:
+        d = request.form
+        photo = request.files.get("photo")
+    else:
+        d = body()
+        photo = None
+
+    cat = str(d.get("category") or "Garbage / Illegal Dumping").strip()
+    authority = str(d.get("authority") or "BBMP & Govt. of India").strip()
+    if authority not in ("BBMP (Karnataka)", "Government of India (CPGRAMS)", "BBMP & Govt. of India"):
+        raise ValueError("Invalid authority selection")
+    desc = str(d.get("description") or "").strip()
+    if not desc:
+        raise ValueError("Complaint description is required")
+    address = str(d.get("address") or "").strip() or None
+    lat = float(d["lat"]) if d.get("lat") not in (None, "") else None
+    lon = float(d["lon"]) if d.get("lon") not in (None, "") else None
+
+    photo_url = None
+    if photo and photo.filename:
+        ext = os.path.splitext(photo.filename)[1].lower()
+        if ext not in _ALLOWED_PHOTO_EXTS:
+            raise ValueError("Photo must be JPG, PNG, or WEBP")
+        os.makedirs(_COMPLAINT_UPLOAD_DIR, exist_ok=True)
+        fname = f"cmp_{secrets.token_hex(8)}{ext}"
+        photo.save(os.path.join(_COMPLAINT_UPLOAD_DIR, fname))
+        photo_url = f"/static/uploads/complaints/{fname}"
+
+    ref_code = f"CMP-{1000 + secrets.randbelow(9000)}"
+    now = dt.datetime.now().isoformat(timespec="seconds")
+    cur = db().execute(
+        "INSERT INTO Complaints(user_id,ref_code,created_at,category,authority,description,address,lat,lon,photo_url,status) "
+        "VALUES(?,?,?,?,?,?,?,?,?,?,?)",
+        (current_user_id(), ref_code, now, cat, authority, desc, address, lat, lon, photo_url, "Filed"),
+    )
+    db().commit()
+
+    maps_link = f"https://www.google.com/maps?q={lat},{lon}" if (lat is not None and lon is not None) else (address or "Not specified")
+    grievance_text = (
+        f"Civic Waste & Sustainability Grievance [{ref_code}]\n"
+        f"Target Authority: {authority}\n"
+        f"Category: {cat}\n"
+        f"Location: {address or 'GPS Coordinates'} ({maps_link})\n"
+        f"Details: {desc}"
+    )
+    return jsonify({
+        "ok": True,
+        "id": cur.lastrowid,
+        "ref_code": ref_code,
+        "photo_url": photo_url,
+        "grievance_text": grievance_text,
+        "portals": {
+            "bbmp": "https://sahaaya.bbmp.gov.in/",
+            "cpgrams": "https://pgportal.gov.in/",
+            "mygov": "https://www.mygov.in/",
+        },
+    }), 201
+
+@app.patch("/api/complaints/<int:i>")
+def set_complaint_status(i):
+    s = body().get("status")
+    if s not in ("Filed", "Submitted to Portal", "In Progress", "Resolved"):
+        raise ValueError("Invalid complaint status")
+    if session.get("is_supervisor"):
+        cur = db().execute("UPDATE Complaints SET status=? WHERE id=?", (s, i))
+    else:
+        cur = db().execute("UPDATE Complaints SET status=? WHERE id=? AND user_id=?", (s, i, current_user_id()))
+    db().commit()
+    if cur.rowcount == 0:
+        raise NotFoundError(f"Complaint {i} not found")
+    return jsonify(ok=True)
+
+@app.delete("/api/complaints/<int:i>")
+def del_complaint(i):
+    return _delete_row("Complaints", i)
 
 # --- SUPERVISOR / ADMIN PANEL (Desktop-Only, Gmail + Encrypted Password) ---
 
@@ -677,6 +779,10 @@ def supervisor_data():
         "SELECT w.*, COALESCE(u.name, 'Guest User') AS user_name, COALESCE(u.organization, 'Community') AS organization "
         "FROM WasteFinderLogs w LEFT JOIN Users u ON w.user_id=u.id ORDER BY w.id DESC"
     )]
+    complaints = [dict(r) for r in d.execute(
+        "SELECT c.*, COALESCE(u.name, 'Guest User') AS user_name, COALESCE(u.organization, 'Community') AS organization "
+        "FROM Complaints c LEFT JOIN Users u ON c.user_id=u.id ORDER BY c.id DESC"
+    )]
     user_summaries = []
     for u in users:
         uid = u["id"]
@@ -694,11 +800,13 @@ def supervisor_data():
         "food": food,
         "ewaste": ewaste,
         "waste_finder": waste_finder,
+        "complaints": complaints,
         "totals": {
             "users": len(users),
             "food": len(food),
             "ewaste": len(ewaste),
             "waste_finder": len(waste_finder),
+            "complaints": len(complaints),
         },
     })
 

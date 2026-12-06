@@ -73,6 +73,10 @@
             <svg class="icon" viewBox="0 0 24 24"><path d="M20 10c0 6-8 12-8 12s-8-6-8-12a8 8 0 0 1 16 0Z"/><circle cx="12" cy="10" r="3"/></svg>
             WASTE FINDER
           </button>
+          <button class="tab" data-tab="complaints" type="button">
+            <svg class="icon" viewBox="0 0 24 24"><path d="M14.5 4h-5L7 7H4a2 2 0 0 0-2 2v9a2 2 0 0 0 2 2h16a2 2 0 0 0 2-2V9a2 2 0 0 0-2-2h-3l-2.5-3z"/><circle cx="12" cy="13" r="3"/></svg>
+            REPORT ISSUE
+          </button>
         </nav>
 
         <div class="topbar-actions">
@@ -767,6 +771,114 @@
       </div>
     </section>
 
+    <!-- CIVIC COMPLAINTS TAB -->
+    <section id="tab-complaints" class="tab-panel">
+      <div class="category-hero" style="background-image:url('/static/images/hero-wastefinder.jpg')">
+        <div class="category-hero-content">
+          <span class="pill pill-accent">CIVIC GRIEVANCE · BBMP (KARNATAKA) &amp; GOVT. OF INDIA</span>
+          <h2 class="category-hero-title">Snap Photo, Track GPS &amp; File Complaint</h2>
+          <p class="category-hero-sub">Capture photo evidence, lock your exact GPS location, and dispatch grievances to BBMP Sahaaya (Karnataka) or Govt. of India CPGRAMS.</p>
+        </div>
+      </div>
+
+      <div class="split-grid">
+        <article class="liquid-glass tilt-card card">
+          <div class="refract-lens" aria-hidden="true"></div>
+          <div class="title-row">
+            <span class="icon-well" aria-hidden="true">
+              <svg class="icon" viewBox="0 0 24 24"><path d="M14.5 4h-5L7 7H4a2 2 0 0 0-2 2v9a2 2 0 0 0 2 2h16a2 2 0 0 0 2-2V9a2 2 0 0 0-2-2h-3l-2.5-3z"/><circle cx="12" cy="13" r="3"/></svg>
+            </span>
+            <div>
+              <h2>File Civic Waste Complaint</h2>
+              <p class="muted small">Click a photo with your camera or upload an image + GPS location.</p>
+            </div>
+          </div>
+          <form id="formComplaint" class="form-stack">
+            <label>Photo Evidence (Camera or Gallery)
+              <input type="file" id="cmpPhotoInput" name="photo" accept="image/*" capture="environment">
+            </label>
+            <div id="cmpPhotoPreviewWrap" class="hidden">
+              <img id="cmpPhotoPreview" class="cmp-photo-preview" alt="Complaint photo preview">
+            </div>
+            <label>Target Authority
+              <select name="authority" id="cmpAuthoritySelect" required>
+                <option value="BBMP & Govt. of India">Both: BBMP (Karnataka) &amp; Govt. of India</option>
+                <option value="BBMP (Karnataka)">BBMP (Bruhat Bengaluru Mahanagara Palike, Karnataka)</option>
+                <option value="Government of India (CPGRAMS)">Government of India (CPGRAMS / Swachhata)</option>
+              </select>
+            </label>
+            <label>Issue Category
+              <select name="category" id="cmpCategorySelect" required>
+                <option value="Garbage / Illegal Dumping">Garbage / Illegal Dumping</option>
+                <option value="Overflowing Bin / Street Waste">Overflowing Bin / Street Waste</option>
+                <option value="E-Waste Dumping">E-Waste / Hazardous Dumping</option>
+                <option value="Blocked Drain / Waterlogging">Blocked Drain / Waterlogging</option>
+                <option value="Burning Waste / Air Pollution">Burning Waste / Air Pollution</option>
+                <option value="Food Waste / Sanitation">Food Waste / Sanitation</option>
+              </select>
+            </label>
+            <div class="wf-geo-row">
+              <button id="btnCmpGps" class="glass-btn glass-btn-xs" type="button">
+                <svg class="icon" viewBox="0 0 24 24"><circle cx="12" cy="12" r="3"/><path d="M12 2v3"/><path d="M12 19v3"/><path d="M2 12h3"/><path d="M19 12h3"/></svg>
+                Capture My GPS Location
+              </button>
+              <span id="cmpGpsStatus" class="muted small"></span>
+            </div>
+            <label>Location / Ward / Landmark
+              <input type="text" id="cmpAddressInput" name="address" placeholder="Auto-filled via GPS or enter ward/street">
+            </label>
+            <label>Problem Description
+              <textarea id="cmpDescInput" name="description" rows="3" placeholder="Describe the waste issue, landmark, and urgency..." required></textarea>
+            </label>
+            <button class="glass-btn glass-btn-primary" type="submit">Submit Complaint &amp; Prepare Official Filing</button>
+          </form>
+        </article>
+
+        <div class="wf-results-stack">
+          <div id="cmpMap" class="wf-map hidden" aria-label="Complaint GPS location map"></div>
+
+          <article id="cmpHandoffCard" class="liquid-glass card hidden">
+            <div class="card-head">
+              <div>
+                <h3>Ready for Official Portal Submission</h3>
+                <p class="muted small" id="cmpHandoffRef"></p>
+              </div>
+              <button id="btnCopyGrievance" class="glass-btn glass-btn-xs" type="button">Copy Grievance Text</button>
+            </div>
+            <pre id="cmpGrievancePreview" class="note-box" style="white-space:pre-wrap;font-family:inherit;"></pre>
+            <div class="quick-chips" style="margin-top:12px">
+              <a class="glass-btn glass-btn-primary glass-btn-xs" href="https://sahaaya.bbmp.gov.in/" target="_blank" rel="noopener noreferrer">File on BBMP Sahaaya (Karnataka)</a>
+              <a class="glass-btn glass-btn-primary glass-btn-xs" href="https://pgportal.gov.in/" target="_blank" rel="noopener noreferrer">File on Govt. of India CPGRAMS</a>
+              <a class="glass-btn glass-btn-xs" href="https://www.mygov.in/" target="_blank" rel="noopener noreferrer">MyGov / Swachhata</a>
+            </div>
+          </article>
+
+          <article class="liquid-glass card">
+            <div class="refract-lens" aria-hidden="true"></div>
+            <div class="card-head">
+              <h2>My Filed Complaints</h2>
+              <span class="badge" id="cmpCountBadge">0 records</span>
+            </div>
+            <div class="table-wrap">
+              <table>
+                <thead>
+                  <tr>
+                    <th>Ref</th>
+                    <th>Photo</th>
+                    <th>Issue &amp; Authority</th>
+                    <th>GPS / Location</th>
+                    <th>Status</th>
+                    <th></th>
+                  </tr>
+                </thead>
+                <tbody id="cmpTableBody"></tbody>
+              </table>
+            </div>
+          </article>
+        </div>
+      </div>
+    </section>
+
     <!-- SUPERVISOR / ADMIN TAB -->
     <section id="tab-supervisor" class="tab-panel">
       <div id="supervisorLoginCard" class="liquid-glass card supervisor-login-card">
@@ -872,6 +984,28 @@
           </div>
         </article>
 
+        <article class="liquid-glass card" style="margin-bottom:18px">
+          <div class="card-head">
+            <h2>All Users — Civic Complaints (BBMP / Govt. of India)</h2>
+            <span class="badge" id="supCmpBadge">0 records</span>
+          </div>
+          <div class="table-wrap">
+            <table>
+              <thead>
+                <tr>
+                  <th>User</th>
+                  <th>Ref</th>
+                  <th>Photo</th>
+                  <th>Category &amp; Authority</th>
+                  <th>Location / GPS</th>
+                  <th>Status</th>
+                </tr>
+              </thead>
+              <tbody id="supCmpTableBody"></tbody>
+            </table>
+          </div>
+        </article>
+
         <div class="split-grid">
           <article class="liquid-glass card">
             <div class="card-head">
@@ -951,6 +1085,10 @@
     <button class="tab" data-tab="wastefinder" type="button">
       <svg class="icon" viewBox="0 0 24 24"><path d="M20 10c0 6-8 12-8 12s-8-6-8-12a8 8 0 0 1 16 0Z"/><circle cx="12" cy="10" r="3"/></svg>
       <span>Finder</span>
+    </button>
+    <button class="tab" data-tab="complaints" type="button">
+      <svg class="icon" viewBox="0 0 24 24"><path d="M14.5 4h-5L7 7H4a2 2 0 0 0-2 2v9a2 2 0 0 0 2 2h16a2 2 0 0 0 2-2V9a2 2 0 0 0-2-2h-3l-2.5-3z"/><circle cx="12" cy="13" r="3"/></svg>
+      <span>Report</span>
     </button>
   </nav>
 
