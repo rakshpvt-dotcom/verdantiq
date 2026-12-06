@@ -1268,7 +1268,7 @@ function initPWA() {
 }
 
 function initWordReveals() {
-  const targets = $$(".hero-title, .hero-lead, .category-hero-title, .card-head h2");
+  const targets = $$(".hero-lead, .category-hero-title, .card-head h2");
   targets.forEach((el) => {
     if (el.dataset.wordsWrapped) return;
     el.dataset.wordsWrapped = "1";
