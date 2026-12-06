@@ -63,7 +63,7 @@ export function renderLineForecastChart(containerSelector, points, forecast, opt
       <text x="${padL}" y="${h - 6}" font-size="9.5" fill="var(--text-secondary)">${esc(firstDate)}</text>
       <text x="${xAt(measuredVals.length - 1).toFixed(1)}" y="${h - 6}" text-anchor="middle" font-size="9.5" fill="var(--text-secondary)">${esc(lastDate)}</text>
       ${forecastVals.length ? `<text x="${w - padR}" y="${h - 6}" text-anchor="end" font-size="9.5" fill="var(--text-secondary)">+7d</text>` : ""}
-      <polyline fill="none" stroke="${opts.color}" stroke-width="2.2" points="${measuredPts}" />
+      <polyline class="chart-line-anim" fill="none" stroke="${opts.color}" stroke-width="2.2" points="${measuredPts}" />
       ${forecastLine}
       ${dots}
     </svg>
@@ -92,7 +92,7 @@ export function renderEwasteChart(ew) {
   box.innerHTML = `
     <div class="pathway-bars">
       ${items
-        .map((it) => {
+        .map((it, idx) => {
           const pct = ew.total ? Math.round((it.count / ew.total) * 100) : 0;
           return `
             <div>
@@ -101,7 +101,7 @@ export function renderEwasteChart(ew) {
                 <span>${it.count} devices (${pct}%)</span>
               </div>
               <div class="bar-track">
-                <div class="bar-fill" style="width:${pct}%; background:${it.color}"></div>
+                <div class="bar-fill bar-fill-anim" style="width:${pct}%; background:${it.color}; --bar-i:${idx}"></div>
               </div>
             </div>
           `;
@@ -142,7 +142,7 @@ export function renderWasteFinderChart(wf) {
                 <span>${count} item(s) (${pct}%)</span>
               </div>
               <div class="bar-track">
-                <div class="bar-fill" style="width:${pct}%; background:${palette[idx % palette.length]}"></div>
+                <div class="bar-fill bar-fill-anim" style="width:${pct}%; background:${palette[idx % palette.length]}; --bar-i:${idx}"></div>
               </div>
             </div>
           `;

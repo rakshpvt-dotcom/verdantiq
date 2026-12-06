@@ -1048,6 +1048,128 @@ html[data-theme="light"] .category-hero::before {
   border: 1px solid var(--hairline);
 }
 
+/* --- Advanced Scroll-Driven & Choreographed Animations (Animation-Only) --- */
+:root {
+  --hero-type-y: 0px;
+  --hero-type-scale: 1;
+  --hero-type-alpha: 1;
+  --scroll-parallax-y: 0px;
+}
+
+.ambient-canvas {
+  transform: translate3d(0, var(--scroll-parallax-y), 0) scale(1.04);
+  will-change: transform;
+}
+
+.hero-section {
+  transform: translate3d(0, var(--hero-type-y), 0) scale(var(--hero-type-scale));
+  opacity: var(--hero-type-alpha);
+  transform-origin: left center;
+  will-change: transform, opacity;
+}
+
+.word-reveal {
+  display: inline-block;
+  opacity: 0;
+  transform: translate3d(0, 22px, 0);
+  transition: opacity 0.55s cubic-bezier(0.22, 1, 0.36, 1), transform 0.55s cubic-bezier(0.22, 1, 0.36, 1);
+  transition-delay: calc(var(--word-i, 0) * 35ms);
+  will-change: transform, opacity;
+}
+
+.hero-title .word-reveal {
+  background: var(--hero-gradient);
+  -webkit-background-clip: text;
+  background-clip: text;
+  -webkit-text-fill-color: transparent;
+}
+
+.word-reveal.in-view {
+  opacity: 1;
+  transform: translate3d(0, 0, 0);
+}
+
+.anim-card {
+  opacity: 0;
+  transform: translate3d(0, 22px, 0);
+  transition: opacity 0.6s cubic-bezier(0.22, 1, 0.36, 1), transform 0.6s cubic-bezier(0.22, 1, 0.36, 1), border-color 0.25s ease, box-shadow 0.25s ease;
+  transition-delay: calc(var(--stagger-i, 0) * 65ms);
+}
+
+.anim-card.in-view {
+  opacity: 1;
+  transform: translate3d(0, 0, 0);
+}
+
+@keyframes tabEnter {
+  from { opacity: 0; transform: translate3d(0, 10px, 0); }
+  to { opacity: 1; transform: translate3d(0, 0, 0); }
+}
+
+.tab-panel.active {
+  animation: tabEnter 0.38s cubic-bezier(0.22, 1, 0.36, 1) both;
+}
+
+@keyframes clipReveal {
+  from { clip-path: inset(0 0 18% 0 round var(--radius-xl, 24px)); opacity: 0.7; }
+  to { clip-path: inset(0 0 0 0 round var(--radius-xl, 24px)); opacity: 1; }
+}
+
+.category-hero {
+  animation: clipReveal 0.65s cubic-bezier(0.22, 1, 0.36, 1) both;
+}
+
+@keyframes lineDraw {
+  from { stroke-dashoffset: 900; }
+  to { stroke-dashoffset: 0; }
+}
+
+.chart-line-anim {
+  stroke-dasharray: 900;
+  stroke-dashoffset: 900;
+  animation: lineDraw 1.15s cubic-bezier(0.22, 1, 0.36, 1) forwards;
+}
+
+@keyframes barGrow {
+  from { transform: scaleX(0); }
+  to { transform: scaleX(1); }
+}
+
+.bar-fill-anim {
+  transform-origin: left center;
+  animation: barGrow 0.8s cubic-bezier(0.22, 1, 0.36, 1) both;
+  animation-delay: calc(var(--bar-i, 0) * 90ms);
+}
+
+@keyframes modalIn {
+  from { opacity: 0; transform: scale(0.96) translate3d(0, 10px, 0); }
+  to { opacity: 1; transform: scale(1) translate3d(0, 0, 0); }
+}
+
+.modal-backdrop:not(.hidden) .modal-card {
+  animation: modalIn 0.28s cubic-bezier(0.22, 1, 0.36, 1) both;
+}
+
+input, select, textarea {
+  transition: border-color 0.2s ease, box-shadow 0.2s ease, background-color 0.2s ease;
+}
+
+@media (prefers-reduced-motion: reduce) {
+  *, *::before, *::after {
+    animation-duration: 0.01ms !important;
+    animation-iteration-count: 1 !important;
+    transition-duration: 0.01ms !important;
+    scroll-behavior: auto !important;
+  }
+  .word-reveal, .anim-card, .reveal-on-scroll {
+    opacity: 1 !important;
+    transform: none !important;
+  }
+  .chart-line-anim {
+    stroke-dashoffset: 0 !important;
+  }
+}
+
 @media (max-width: 768px) {
   .category-hero {
     min-height: 200px;

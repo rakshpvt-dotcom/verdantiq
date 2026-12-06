@@ -1267,9 +1267,115 @@ function initPWA() {
   }
 }
 
+function initWordReveals() {
+  const targets = $$(".hero-title, .hero-lead, .category-hero-title, .card-head h2");
+  targets.forEach((el) => {
+    if (el.dataset.wordsWrapped) return;
+    el.dataset.wordsWrapped = "1";
+    const nodes = Array.from(el.childNodes);
+    let idx = 0;
+    const frag = document.createDocumentFragment();
+    nodes.forEach((node) => {
+      if (node.nodeType === Node.TEXT_NODE) {
+        const parts = node.textContent.split(/(\s+)/);
+        parts.forEach((part) => {
+          if (!part) return;
+          if (/^\s+$/.test(part)) {
+            frag.appendChild(document.createTextNode(part));
+          } else {
+            const span = document.createElement("span");
+            span.className = "word-reveal";
+            span.style.setProperty("--word-i", idx++);
+            span.textContent = part;
+            frag.appendChild(span);
+          }
+        });
+      } else {
+        frag.appendChild(node.cloneNode(true));
+      }
+    });
+    el.textContent = "";
+    el.appendChild(frag);
+  });
+
+  const revealWords = (root) => {
+    root.querySelectorAll(".word-reveal").forEach((w) => w.classList.add("in-view"));
+  };
+
+  if (!("IntersectionObserver" in window)) {
+    targets.forEach(revealWords);
+    return;
+  }
+  const io = new IntersectionObserver(
+    (entries) => {
+      entries.forEach((entry) => {
+        if (entry.isIntersecting) {
+          revealWords(entry.target);
+          io.unobserve(entry.target);
+        }
+      });
+    },
+    { threshold: 0.05 }
+  );
+  targets.forEach((t) => io.observe(t));
+}
+
+function initCardStagger() {
+  const cards = $$(".module-card, .creator-chip, .charts-editorial .card, .editorial-split .card");
+  cards.forEach((c, i) => {
+    c.classList.add("anim-card");
+    c.style.setProperty("--stagger-i", i % 6);
+  });
+  if (!("IntersectionObserver" in window)) {
+    cards.forEach((c) => c.classList.add("in-view"));
+    return;
+  }
+  const io = new IntersectionObserver(
+    (entries) => {
+      entries.forEach((entry) => {
+        if (entry.isIntersecting) {
+          entry.target.classList.add("in-view");
+          io.unobserve(entry.target);
+        }
+      });
+    },
+    { threshold: 0.06 }
+  );
+  cards.forEach((c) => io.observe(c));
+}
+
+function initScrollChoreography() {
+  if (window.matchMedia("(prefers-reduced-motion: reduce)").matches) return;
+  let ticking = false;
+  const root = document.documentElement;
+  function update() {
+    ticking = false;
+    const y = window.scrollY || 0;
+    const progress = Math.min(1, y / 420);
+    root.style.setProperty("--hero-type-y", `${(-progress * 18).toFixed(1)}px`);
+    root.style.setProperty("--hero-type-scale", (1 - progress * 0.035).toFixed(4));
+    root.style.setProperty("--hero-type-alpha", (1 - progress * 0.35).toFixed(3));
+    root.style.setProperty("--scroll-parallax-y", `${(-Math.min(y * 0.06, 36)).toFixed(1)}px`);
+  }
+  window.addEventListener(
+    "scroll",
+    () => {
+      if (!ticking) {
+        ticking = true;
+        requestAnimationFrame(update);
+      }
+    },
+    { passive: true }
+  );
+  update();
+}
+
 setDefaultDates();
 initLiquidGlassFX();
 initScrollReveal();
+initWordReveals();
+initCardStagger();
+initScrollChoreography();
 initPWA();
 wireEvents();
 refreshAll(false).catch((err) => showToast(err.message, true));
