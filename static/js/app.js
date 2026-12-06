@@ -1355,6 +1355,12 @@ function initScrollChoreography() {
     root.style.setProperty("--hero-type-y", `${(-progress * 18).toFixed(1)}px`);
     root.style.setProperty("--hero-type-scale", (1 - progress * 0.035).toFixed(4));
     root.style.setProperty("--hero-type-alpha", (1 - progress * 0.35).toFixed(3));
+    root.style.setProperty("--hero-left-x", `${(-progress * 28).toFixed(1)}%`);
+    root.style.setProperty("--hero-right-x", `${(progress * 28).toFixed(1)}%`);
+    root.style.setProperty("--hero-title-scale", (1 + progress * 0.025).toFixed(4));
+    root.style.setProperty("--hero-title-spacing", `${(-0.02 - progress * 0.012).toFixed(4)}em`);
+    root.style.setProperty("--hero-title-opacity", (1 - progress * 0.25).toFixed(3));
+    root.style.setProperty("--hero-background-scale", (1.06 - progress * 0.04).toFixed(4));
     root.style.setProperty("--scroll-parallax-y", `${(-Math.min(y * 0.06, 36)).toFixed(1)}px`);
   }
   window.addEventListener(
@@ -1370,12 +1376,40 @@ function initScrollChoreography() {
   update();
 }
 
+function initPresentationCardDeck() {
+  if (window.matchMedia("(prefers-reduced-motion: reduce)").matches) return;
+  $$(".creator-chip").forEach((card, idx) => {
+    let startX = 0;
+    let dragging = false;
+    const baseRot = (idx % 2 === 0 ? -0.6 : 0.6);
+    card.style.transform = `rotate(${baseRot}deg)`;
+    card.addEventListener("pointerdown", (e) => {
+      dragging = true;
+      startX = e.clientX;
+      card.setPointerCapture(e.pointerId);
+    });
+    card.addEventListener("pointermove", (e) => {
+      if (!dragging) return;
+      const dx = Math.max(-48, Math.min(48, e.clientX - startX));
+      card.style.transform = `translate3d(${dx}px, -4px, 0) rotate(${(baseRot + dx * 0.14).toFixed(2)}deg)`;
+    });
+    const release = () => {
+      if (!dragging) return;
+      dragging = false;
+      card.style.transform = `rotate(${baseRot}deg)`;
+    };
+    card.addEventListener("pointerup", release);
+    card.addEventListener("pointercancel", release);
+  });
+}
+
 setDefaultDates();
 initLiquidGlassFX();
 initScrollReveal();
 initWordReveals();
 initCardStagger();
 initScrollChoreography();
+initPresentationCardDeck();
 initPWA();
 wireEvents();
 refreshAll(false).catch((err) => showToast(err.message, true));
