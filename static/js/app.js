@@ -1403,6 +1403,56 @@ function initPresentationCardDeck() {
   });
 }
 
+function initCursorFX() {
+  if (!window.matchMedia("(hover: hover) and (pointer: fine)").matches) return;
+  if (window.matchMedia("(prefers-reduced-motion: reduce)").matches) return;
+
+  const dot = document.createElement("div");
+  dot.className = "cursor-dot";
+  const ring = document.createElement("div");
+  ring.className = "cursor-ring";
+  document.body.appendChild(dot);
+  document.body.appendChild(ring);
+
+  let mx = -100, my = -100;
+  let rx = -100, ry = -100;
+  let active = false;
+
+  window.addEventListener("pointermove", (e) => {
+    mx = e.clientX;
+    my = e.clientY;
+    if (!active) {
+      active = true;
+      rx = mx;
+      ry = my;
+      dot.style.opacity = "1";
+      ring.style.opacity = "1";
+    }
+    dot.style.transform = `translate3d(${mx - 3.5}px, ${my - 3.5}px, 0)`;
+    const hoverTarget = e.target?.closest("a, button, input, select, textarea, .tab, .pathway-pick-card, .creator-chip");
+    ring.classList.toggle("is-hover", Boolean(hoverTarget));
+  }, { passive: true });
+
+  window.addEventListener("pointerdown", () => ring.classList.add("is-down"), { passive: true });
+  window.addEventListener("pointerup", () => ring.classList.remove("is-down"), { passive: true });
+  document.addEventListener("mouseleave", () => {
+    dot.style.opacity = "0";
+    ring.style.opacity = "0";
+    active = false;
+  });
+
+  function loop() {
+    if (active) {
+      rx += (mx - rx) * 0.18;
+      ry += (my - ry) * 0.18;
+      const half = ring.offsetWidth / 2;
+      ring.style.transform = `translate3d(${(rx - half).toFixed(1)}px, ${(ry - half).toFixed(1)}px, 0)`;
+    }
+    requestAnimationFrame(loop);
+  }
+  requestAnimationFrame(loop);
+}
+
 setDefaultDates();
 initLiquidGlassFX();
 initScrollReveal();
@@ -1410,6 +1460,7 @@ initWordReveals();
 initCardStagger();
 initScrollChoreography();
 initPresentationCardDeck();
+initCursorFX();
 initPWA();
 wireEvents();
 refreshAll(false).catch((err) => showToast(err.message, true));

@@ -1,4 +1,4 @@
-const CACHE_NAME = "verdantiq-pwa-v10";
+const CACHE_NAME = "verdantiq-pwa-v11";
 const SHELL_ASSETS = [
   "/",
   "/static/css/tokens.css",
