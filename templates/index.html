@@ -529,8 +529,40 @@
             <label>Date
               <input type="date" name="date" required>
             </label>
-            <label>Device Type
-              <input type="text" name="device_type" placeholder="e.g. Laptop, Monitor, Printer" required>
+            <label>Prescribed Component / Device
+              <select id="ewastePresetSelect">
+                <option value="">-- Select prescribed item (or type below) --</option>
+                <optgroup label="Microcontrollers &amp; Maker Boards">
+                  <option value="Arduino Uno / Nano Board">Arduino Uno / Nano Board</option>
+                  <option value="ESP32 / ESP8266 Wi-Fi Module">ESP32 / ESP8266 Wi-Fi Module</option>
+                  <option value="Raspberry Pi SBC">Raspberry Pi SBC</option>
+                  <option value="Breadboard, Sensors &amp; Relays">Breadboard, Sensors &amp; Relays</option>
+                  <option value="Servo / Stepper Motor">Servo / Stepper Motor</option>
+                </optgroup>
+                <optgroup label="Laptop &amp; PC Components">
+                  <option value="Laptop RAM Module (DDR4/DDR5)">Laptop RAM Module (DDR4/DDR5)</option>
+                  <option value="SSD / HDD Storage Drive">SSD / HDD Storage Drive</option>
+                  <option value="Laptop Motherboard / PCB">Laptop Motherboard / PCB</option>
+                  <option value="Cooling Fan / Heatsink">Cooling Fan / Heatsink</option>
+                  <option value="Laptop Battery Pack">Laptop Battery Pack</option>
+                </optgroup>
+                <optgroup label="Peripherals &amp; Accessories">
+                  <option value="Wired / Wireless Mouse">Wired / Wireless Mouse</option>
+                  <option value="Keyboard">Keyboard</option>
+                  <option value="Laptop Charger / Power Adapter">Laptop Charger / Power Adapter</option>
+                  <option value="USB / HDMI Cables">USB / HDMI Cables</option>
+                  <option value="Wi-Fi Router / Modem">Wi-Fi Router / Modem</option>
+                </optgroup>
+                <optgroup label="Full Devices &amp; Displays">
+                  <option value="Laptop">Laptop</option>
+                  <option value="LCD / LED Monitor">LCD / LED Monitor</option>
+                  <option value="Smartphone / Tablet">Smartphone / Tablet</option>
+                  <option value="Printer / Scanner">Printer / Scanner</option>
+                </optgroup>
+              </select>
+            </label>
+            <label>Device / Component Type
+              <input type="text" id="ewasteDeviceInput" name="device_type" placeholder="e.g. Arduino Uno, Mouse, Laptop RAM, Monitor" required>
             </label>
             <label>Quantity
               <input type="number" name="quantity" step="1" min="1" value="1" required>
@@ -580,11 +612,13 @@
           <h2 class="category-hero-title">Locate &amp; Book Certified Disposal</h2>
           <p class="category-hero-sub">Tap a common waste stream below or describe any item to locate nearby centers and reserve a drop-off slot.</p>
           <div class="quick-chips">
+            <button type="button" class="glass-btn glass-btn-xs wf-quick-chip" data-query="Arduino Uno microcontroller board">Arduino / ESP32</button>
+            <button type="button" class="glass-btn glass-btn-xs wf-quick-chip" data-query="Computer mouse and keyboard">Mouse &amp; Keyboard</button>
+            <button type="button" class="glass-btn glass-btn-xs wf-quick-chip" data-query="Laptop RAM, SSD and motherboard">Laptop Components</button>
             <button type="button" class="glass-btn glass-btn-xs wf-quick-chip" data-query="Broken laptop battery">Laptop Battery</button>
-            <button type="button" class="glass-btn glass-btn-xs wf-quick-chip" data-query="Plastic bottles and packaging">Plastic Bottles</button>
             <button type="button" class="glass-btn glass-btn-xs wf-quick-chip" data-query="Old computer monitor">Old Monitor</button>
+            <button type="button" class="glass-btn glass-btn-xs wf-quick-chip" data-query="Plastic bottles and packaging">Plastic Bottles</button>
             <button type="button" class="glass-btn glass-btn-xs wf-quick-chip" data-query="Organic food scraps">Food Compost</button>
-            <button type="button" class="glass-btn glass-btn-xs wf-quick-chip" data-query="Glass jars and bottles">Glass Jars</button>
           </div>
         </div>
       </div>
@@ -597,12 +631,38 @@
             </span>
             <div>
               <h2>AI Waste Finder</h2>
-              <p class="muted small">Classify any waste item &amp; locate nearby drop-off centers via OpenStreetMap.</p>
+              <p class="muted small">Select a prescribed component or describe any waste item.</p>
             </div>
           </div>
           <form id="formWasteFinder" class="form-stack">
+            <label>Prescribed Component / Waste Stream
+              <select id="wfPresetSelect">
+                <option value="">-- Choose prescribed item (or type below) --</option>
+                <optgroup label="Microcontrollers &amp; Maker Boards">
+                  <option value="Arduino Uno microcontroller board">Arduino / ESP32 / Microcontroller</option>
+                  <option value="Raspberry Pi and PCB circuit board">Raspberry Pi / PCB</option>
+                  <option value="Breadboard, sensors and jumper wires">Sensors, Relays &amp; Breadboard</option>
+                </optgroup>
+                <optgroup label="Laptop &amp; PC Components">
+                  <option value="Laptop RAM, SSD and motherboard">Laptop RAM / SSD / Motherboard</option>
+                  <option value="PC power supply and cooling fan">Power Supply (PSU) / Cooling Fan</option>
+                  <option value="Broken laptop battery">Laptop Lithium Battery</option>
+                </optgroup>
+                <optgroup label="Peripherals &amp; Displays">
+                  <option value="Computer mouse and keyboard">Mouse &amp; Keyboard</option>
+                  <option value="USB charger, HDMI cables and router">Chargers, Cables &amp; Router</option>
+                  <option value="Old computer monitor">LCD / LED Monitor</option>
+                </optgroup>
+                <optgroup label="Civic &amp; Hazardous Streams">
+                  <option value="Plastic bottles and packaging">Plastic Bottles &amp; Packaging</option>
+                  <option value="Organic food scraps">Organic Food / Compost</option>
+                  <option value="Glass jars and metal cans">Glass Jars &amp; Metal Cans</option>
+                  <option value="Fluorescent CFL bulbs and batteries">Fluorescent Bulbs / Hazardous</option>
+                </optgroup>
+              </select>
+            </label>
             <label>What do you need to dispose of?
-              <input type="text" name="query" id="wfQueryInput" placeholder="e.g. Broken laptop battery, plastic bottles, food scraps" required>
+              <input type="text" name="query" id="wfQueryInput" placeholder="e.g. Arduino, Mouse, Laptop RAM, Battery, Plastic" required>
             </label>
             <label>City, Area, or Postal Code
               <input type="text" name="location" id="wfLocationInput" placeholder="e.g. Bengaluru, London, 10001">

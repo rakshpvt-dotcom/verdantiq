@@ -21,7 +21,39 @@ def haversine_km(lat1, lon1, lat2, lon2):
 
 _WASTE_RULES = [
     {
-        "keywords": ("laptop", "phone", "mobile", "battery", "batteries", "charger", "cable", "monitor", "printer", "keyboard", "ewaste", "e-waste", "electronic", "circuit", "pcb", "tv", "computer", "tablet", "appliance"),
+        "keywords": ("arduino", "adrino", "uno", "nano", "esp32", "esp8266", "raspberry pi", "stm32", "microcontroller", "breadboard", "sensor", "relay", "servo", "stepper", "pcb", "jumper", "module"),
+        "category": "Microcontrollers & Maker Boards",
+        "pathway": "Makerspace Reuse / Component Harvest",
+        "hazard_level": "Low to Moderate (Lead Solder)",
+        "osm_keys": ("recycling:ewaste", "recycling:electrical_appliances", "recycling:small_appliances"),
+        "handling_tip": "Keep functional Arduino/ESP boards, sensors, and breadboards dry in anti-static bags for campus/makerspace reuse; send damaged PCBs to e-waste.",
+    },
+    {
+        "keywords": ("ram", "ssd", "hdd", "hard drive", "motherboard", "cpu", "processor", "gpu", "graphics card", "power supply", "psu", "heatsink", "cooling fan", "trackpad", "laptop component", "laptop part"),
+        "category": "Laptop & PC Components",
+        "pathway": "Component Recovery / Authorised E-Waste",
+        "hazard_level": "Moderate (Capacitors / Heavy Metals)",
+        "osm_keys": ("recycling:ewaste", "recycling:computers", "recycling:electrical_appliances"),
+        "handling_tip": "Wipe SSDs/HDDs before drop-off, keep RAM/CPUs in protective sleeves for repair reuse, and avoid bending motherboard pins.",
+    },
+    {
+        "keywords": ("mouse", "keyboard", "webcam", "headset", "usb", "hdmi", "ethernet", "cable", "wire", "charger", "adapter", "dongle", "router", "modem", "speaker", "peripheral"),
+        "category": "Peripherals & Cables",
+        "pathway": "E-Waste & Copper Cable Drop-Off",
+        "hazard_level": "Low",
+        "osm_keys": ("recycling:ewaste", "recycling:small_appliances", "recycling:electrical_appliances"),
+        "handling_tip": "Bundle intact USB/HDMI cables and working mice/keyboards for reuse; non-working cables go to certified copper & plastic e-waste bins.",
+    },
+    {
+        "keywords": ("monitor", "display", "lcd", "oled", "projector", "tv", "screen"),
+        "category": "Displays & Monitors",
+        "pathway": "Certified Display Recycler",
+        "hazard_level": "Moderate (Glass / Backlight)",
+        "osm_keys": ("recycling:ewaste", "recycling:tv_monitor", "recycling:electrical_appliances"),
+        "handling_tip": "Do not crack or dismantle LCD/LED panels; wrap the screen edge and hand it over intact to a certified display recycler.",
+    },
+    {
+        "keywords": ("battery", "batteries", "laptop battery", "li-ion", "lithium", "power bank", "ups", "laptop", "phone", "mobile", "tablet", "printer", "ewaste", "e-waste", "electronic", "appliance"),
         "category": "E-Waste & Batteries",
         "pathway": "Authorised E-Waste Drop-Off",
         "hazard_level": "Moderate (Heavy Metals / Li-Ion)",

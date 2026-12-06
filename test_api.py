@@ -19,6 +19,10 @@ def test_flow():
 
     cls = c.post("/api/waste-finder/classify", json={"query": "broken laptop battery"}).get_json()
     assert cls["category"] == "E-Waste & Batteries"
+    assert c.post("/api/waste-finder/classify", json={"query": "Arduino Uno board"}).get_json()["category"] == "Microcontrollers & Maker Boards"
+    assert c.post("/api/waste-finder/classify", json={"query": "Laptop RAM and motherboard"}).get_json()["category"] == "Laptop & PC Components"
+    assert c.post("/api/waste-finder/classify", json={"query": "Wired mouse and keyboard"}).get_json()["category"] == "Peripherals & Cables"
+    assert c.post("/api/waste-finder/classify", json={"query": "LCD monitor"}).get_json()["category"] == "Displays & Monitors"
 
     book_res = c.post("/api/waste-finder/logs", json={
         "item_query": "broken laptop battery",

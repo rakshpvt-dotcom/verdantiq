@@ -720,6 +720,20 @@ function wireEvents() {
     })
   );
 
+  const ewPreset = $("#ewastePresetSelect");
+  if (ewPreset) {
+    ewPreset.addEventListener("change", () => {
+      if (ewPreset.value) $("#ewasteDeviceInput").value = ewPreset.value;
+    });
+  }
+
+  const wfPreset = $("#wfPresetSelect");
+  if (wfPreset) {
+    wfPreset.addEventListener("change", () => {
+      if (wfPreset.value) $("#wfQueryInput").value = wfPreset.value;
+    });
+  }
+
   $("#btnReset").addEventListener("click", async () => {
     if (!window.confirm("Clear all Food, E-Cycle, Waste Finder, Recommendations, and Score records?")) return;
     try {
